@@ -5,7 +5,6 @@ import {
   BookmarkCheck,
   Calculator,
   Check,
-  Flame,
   Gem,
   ListOrdered,
   Loader2,
@@ -21,6 +20,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { GoldPlate, PlateTile } from '../components/Plate'
@@ -138,6 +138,30 @@ export function EstimateInputPage() {
   )
 }
 
+// The price model explains its price in short English phrases. Show them in the user's language.
+const REASON_KEYS: Record<string, string> = {
+  'all digits the same': 'allSame',
+  'repeated block': 'repeatedBlock',
+  'made of pairs': 'pairs',
+  'reads the same both ways': 'palindrome',
+  sequence: 'sequence',
+  'round number': 'round',
+  'looks like a birth year': 'birthYear',
+  'only one digit different': 'oneDifferent',
+  'ends with a repeated pair': 'tailPair',
+  'code appears in the number': 'codeInNumber',
+}
+
+function reasonText(reason: string, t: TFunction) {
+  const digits = reason.match(/^(\d+) digits$/)
+  if (digits) return t('estimate.r.digits', { count: digits[1] })
+  const different = reason.match(/^(\d+) different digits$/)
+  // "1 different digit" always comes with "all digits the same", so it is not shown twice
+  if (different) return different[1] === '1' ? null : t('estimate.r.different', { count: different[1] })
+  if (/^tier /.test(reason)) return null // internal to the model, not useful to the user
+  return REASON_KEYS[reason] ? t(`estimate.r.${REASON_KEYS[reason]}`) : reason
+}
+
 export function EstimateResultPage() {
   const { t } = useTranslation()
   const { state } = useLocation() as { state: EstimateResult | null }
@@ -182,31 +206,34 @@ export function EstimateResultPage() {
         </Container>
       </div>
       <Container narrow className="space-y-4 pt-5">
-        <Card className="p-5">
-          <div className="flex items-start justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-[16px] font-bold">
-              <span className="grid size-8 place-items-center rounded-[10px] bg-success/12 text-success">
-                <Activity size={17} aria-hidden />
-              </span>
-              {t('estimate.demand')}
-            </h2>
-            <Badge tone="green" className="!py-1.5">
-              <Target size={12} aria-hidden /> {t('estimate.accuracy', { value: state.confidence })}
-            </Badge>
-          </div>
-          <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-offwhite">
-            <div
-              style={{ width: `${state.demand}%` }}
-              className="animate-grow h-full origin-left rounded-full bg-gradient-to-r from-success to-gold rtl:origin-right rtl:bg-gradient-to-l"
-            />
-          </div>
-          <div className="mt-1.5 flex justify-between text-[11px]">
-            <span className="text-muted">{t('estimate.low')}</span>
-            <span className="inline-flex items-center gap-1 font-semibold text-[#e5602b]">
-              <Flame size={13} aria-hidden /> {t('estimate.high', { value: state.demand })}
-            </span>
-          </div>
-        </Card>
+        {state.source === 'model' && state.confidenceLevel && (
+          // Real values from the price model (no invented percentages)
+          <Card className="p-5">
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-[16px] font-bold">
+                <span className="grid size-8 place-items-center rounded-[10px] bg-success/12 text-success">
+                  <Activity size={17} aria-hidden />
+                </span>
+                {t('estimate.priceLevel')}
+              </h2>
+              <Badge tone={state.confidenceLevel === 'low' ? 'red' : 'green'} className="!py-1.5">
+                <Target size={12} aria-hidden /> {t(`estimate.conf.${state.confidenceLevel}`)}
+              </Badge>
+            </div>
+            {state.priceLevel != null && (
+              <>
+                <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-offwhite">
+                  <div
+                    style={{ width: `${state.priceLevel}%` }}
+                    className="animate-grow h-full origin-left rounded-full bg-gradient-to-r from-success to-gold rtl:origin-right rtl:bg-gradient-to-l"
+                  />
+                </div>
+                <p className="mt-1.5 text-[11px] text-muted">{t('estimate.priceLevelText', { value: state.priceLevel })}</p>
+              </>
+            )}
+            <p className="mt-2 text-[12px] text-muted">{t('estimate.basedOn', { count: state.similarCount ?? 0 })}</p>
+          </Card>
+        )}
         <Card className="p-5">
           <h2 className="mb-3 flex items-center gap-2 text-[15px] font-bold">
             <span className="grid size-8 place-items-center rounded-[10px] bg-gold-tint text-[#8a6d33]">
@@ -214,17 +241,31 @@ export function EstimateResultPage() {
             </span>
             {t('estimate.factors')}
           </h2>
-          <dl className="stagger">
-            {state.factors.map((f) => (
-              <div key={f.key} className="flex items-center justify-between rounded-[8px] px-3 py-2.5 text-[13px] odd:bg-offwhite">
-                <dt>{t(`estimate.f.${f.key}`)}</dt>
-                <dd dir="ltr" className={cx('font-bold', f.key === 'base' ? 'text-gold' : 'text-success')}>
-                  {f.key === 'base' ? '' : '+'}
-                  {formatNumber(f.amount)} JD
-                </dd>
-              </div>
-            ))}
-          </dl>
+          {state.source === 'model' && state.reasons?.length ? (
+            // Numrati's price model: the reasons behind the price
+            <ul className="stagger flex flex-wrap gap-2">
+              {state.reasons
+                .map((r) => reasonText(r, t))
+                .filter((r): r is string => Boolean(r))
+                .map((r) => (
+                  <li key={r} className="rounded-full bg-gold-tint px-3 py-1.5 text-[13px] font-semibold text-[#6f5523]">
+                    {r}
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <dl className="stagger">
+              {state.factors.map((f) => (
+                <div key={f.key} className="flex items-center justify-between rounded-[8px] px-3 py-2.5 text-[13px] odd:bg-offwhite">
+                  <dt>{t(`estimate.f.${f.key}`)}</dt>
+                  <dd dir="ltr" className={cx('font-bold', f.key === 'base' ? 'text-gold' : 'text-success')}>
+                    {f.key === 'base' ? '' : '+'}
+                    {formatNumber(f.amount)} JD
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </Card>
         <Button to="/estimate/similar" linkState={state} className="!mt-5">
           <Scale size={18} aria-hidden /> {t('estimate.seeSimilar')}
@@ -234,7 +275,7 @@ export function EstimateResultPage() {
           {saved ? <BookmarkCheck key="saved" size={18} className="animate-pop text-success" aria-hidden /> : <Bookmark size={18} aria-hidden />}
           {saved ? t('estimate.saved') : t('estimate.save')}
         </Button>
-        <p className="text-center text-[11px] text-muted">{t('estimate.disclaimer')}</p>
+        <p className="text-center text-[11px] text-muted">{t(state.source === 'model' ? 'estimate.disclaimerModel' : 'estimate.disclaimer')}</p>
       </Container>
     </main>
   )
@@ -267,6 +308,20 @@ export function SimilarPlates() {
             <span className="text-[11px] text-gold/70">{t(`category.${reference.category}`)}</span>
           </div>
         </div>
+        {state.similarPlates?.length ? (
+          // Real plates with the same pattern that the price model learned from
+          <>
+            <h2 className="mt-4 mb-3 text-[14px] font-bold">{t('estimate.marketRefs', { count: state.similarCount ?? state.similarPlates.length })}</h2>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {state.similarPlates.map((p) => (
+                <Card key={p.code} className="flex items-center justify-between p-3">
+                  <span dir="ltr" className="font-bold">{p.code.replace('-', ' - ')}</span>
+                  <Price value={p.price} className="font-bold" />
+                </Card>
+              ))}
+            </div>
+          </>
+        ) : null}
         <h2 className="mt-4 mb-3 text-[14px] font-bold">{t('estimate.found', { count: list.length })}</h2>
         {loading ? (
           <SkeletonCards count={2} />

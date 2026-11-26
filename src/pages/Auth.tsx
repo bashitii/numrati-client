@@ -124,6 +124,9 @@ function AuthShell({ header, children }: { header: ReactNode; children: ReactNod
   return (
     <main className="min-h-dvh bg-offwhite pb-10">
       <div className="relative bg-night px-5 pt-10 pb-20 text-center">
+        <div className="absolute start-3 top-3">
+          <BackButton fallback="/home" light />
+        </div>
         <LanguageToggle className="absolute end-4 top-4" />
         {header}
       </div>

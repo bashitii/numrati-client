@@ -143,9 +143,22 @@ export interface EstimateResult {
   low: number
   high: number
   suggested: number
-  confidence: number
-  demand: number
+  /** rules only (model answers: null) */
+  confidence: number | null
+  demand: number | null
   factors: EstimateFactor[]
+  /** 'model' = Numrati's trained price model, 'rules' = simple rules (model not available) */
+  source?: 'model' | 'rules'
+  /** Why the model gave this price, e.g. "all digits the same", "5 digits" */
+  reasons?: string[]
+  /** model only: how much real data backs the price */
+  confidenceLevel?: 'low' | 'medium' | 'high'
+  /** model only: how many real plates with the same pattern the model learned from */
+  similarCount?: number
+  /** model only: real plates with the same pattern and their prices */
+  similarPlates?: { code: string; price: number }[]
+  /** model only: % of all known plates that are cheaper than this one */
+  priceLevel?: number | null
 }
 
 export interface SellerAnalytics {
