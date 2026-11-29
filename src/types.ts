@@ -90,6 +90,7 @@ export type NotificationType =
   | 'message' | 'favorite' | 'price_change' | 'purchase_request' | 'purchase_update'
   | 'listing_approved' | 'listing_rejected' | 'listing_suspended'
   | 'verification_approved' | 'verification_rejected' | 'report_update' | 'account_banned'
+  | 'escrow_update'
 
 export interface NotificationItem {
   id: number
@@ -258,4 +259,36 @@ export interface DvldPlate {
   views: number
   interested: number
   createdAt: string
+}
+
+/** Escrow payment ("Buy safely"): Numrati holds the money until the DVLD transfer is confirmed */
+export type EscrowStatus = 'held' | 'under_review' | 'released' | 'refunded'
+
+export interface EscrowPayment {
+  id: string
+  plateId: string
+  plateCode: string
+  amount: number
+  fee: number
+  sellerAmount: number
+  paymentMethod: 'card' | 'cliq'
+  status: EscrowStatus
+  buyerId: string
+  buyerName: string
+  sellerId: string
+  sellerName: string
+  documentNote: string | null
+  adminNote: string | null
+  documentUrl?: string | null
+  deadlineAt: string
+  paidAt: string
+  documentAt: string | null
+  closedAt: string | null
+}
+
+export interface EscrowTotals {
+  heldAmount: number
+  toReview: number
+  releasedThisMonth: number
+  refundedThisMonth: number
 }

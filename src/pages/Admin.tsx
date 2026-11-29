@@ -117,6 +117,7 @@ export function AdminDashboard() {
     { icon: '🏷️', tint: 'bg-success/12', title: t('admin.approveListings'), count: data?.pendingListings ?? 0, color: 'text-success', badge: 'bg-success', to: '/admin/listings' },
     { icon: '🚨', tint: 'bg-danger/10', title: t('admin.manageReports'), count: data?.openReports ?? 0, color: 'text-danger', badge: 'bg-danger', to: '/admin/reports' },
     { icon: '🏛️', tint: 'bg-sky-500/12', title: t('dvldAdmin.card'), count: data?.dvldListings ?? 0, color: 'text-sky-700', badge: 'bg-sky-600', to: '/admin/dvld' },
+    { icon: '🔒', tint: 'bg-success/12', title: t('escrowAdmin.title'), count: 0, color: 'text-success', badge: 'bg-success', to: '/admin/escrow' },
     { icon: '🏠', tint: 'bg-purple/12', title: t('states.home'), count: 0, color: 'text-purple', badge: '', to: '/home' },
   ]
   const describe = (a: AdminActivity) => t(`more.activity.${a.action}`, { target: a.details?.code ?? a.details?.name ?? a.targetId, defaultValue: a.action.replaceAll('_', ' ') })

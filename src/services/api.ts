@@ -3,6 +3,8 @@ import type {
   AdminDashboardData,
   AdminListing,
   DvldPlate,
+  EscrowPayment,
+  EscrowTotals,
   ChatMessage,
   Conversation,
   EstimateInput,
@@ -70,6 +72,22 @@ export const startConversation = (plateId: string) => http.post<{ conversationId
 
 export const requestPurchase = (plateId: string, offeredPrice?: number, message?: string) =>
   http.post<{ requestId: string; conversationId: string; code: string; offeredPrice: number }>(`/plates/${plateId}/purchase-requests`, { offeredPrice, message })
+
+// ---------------------------------------------------------------------------
+// Escrow ("Buy safely"): pay through Numrati, money is held until the transfer is confirmed
+// ---------------------------------------------------------------------------
+export const payWithEscrow = (plateId: string, paymentMethod: 'card' | 'cliq') =>
+  http.post<{ id: string }>('/escrow', { plateId, paymentMethod })
+export const getMyPayments = async (as: 'buyer' | 'seller') => (await http.get<{ items: EscrowPayment[] }>(`/escrow?as=${as}`)).items
+export const getPayment = (id: string) => http.get<EscrowPayment>(`/escrow/${id}`)
+export const getPlateReservation = (plateId: string) =>
+  http.get<{ reserved: boolean; mine: boolean; escrowId: string | null }>(`/escrow/plate/${plateId}`)
+export function uploadTransferDocument(id: string, document: File, note?: string) {
+  const form = new FormData()
+  form.append('document', document)
+  if (note) form.append('note', note)
+  return http.post<{ status: string }>(`/escrow/${id}/document`, form)
+}
 
 // ---------------------------------------------------------------------------
 // Seller
@@ -167,4 +185,9 @@ export const admin = {
     http.post<{ added: number; skipped: { code: string; reason: string }[] }>('/admin/dvld', { plates }),
   updateDvldPrice: (id: string, price: number) => http.patch(`/admin/dvld/${id}`, { price }),
   removeDvldPlate: (id: string) => http.post(`/admin/dvld/${id}/remove`),
+  // Escrow payments
+  escrow: (status: 'open' | 'released' | 'refunded' | 'all') =>
+    http.get<{ items: EscrowPayment[]; totals: EscrowTotals }>(`/admin/escrow?status=${status}`),
+  decideEscrow: (id: string, decision: 'release' | 'refund', note?: string) =>
+    http.post(`/admin/escrow/${id}/${decision}`, { note: note || undefined }),
 }

@@ -1,4 +1,4 @@
-import { BadgeCheck, CalendarClock, CircleCheckBig, Home, Landmark, Loader2, MessageCircle, ShieldCheck } from 'lucide-react'
+import { BadgeCheck, CalendarClock, CircleCheckBig, Home, Landmark, Loader2, Lock, MessageCircle, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams, Navigate } from 'react-router-dom'
@@ -6,7 +6,7 @@ import { HeartButton } from '../components/PlateCards'
 import { Plate as PlateArt } from '../components/Plate'
 import { BackButton, Avatar, Button, Card, Container, OwnershipBadge, Price, SkeletonCards } from '../components/ui'
 import { errorText, formatNumber, useAsync, useCountUp, useTilt } from '../lib/hooks'
-import { getPlate, requestPurchase, startConversation } from '../services/api'
+import { getPlate, getPlateReservation, requestPurchase, startConversation } from '../services/api'
 import { useAuth } from '../store/auth'
 import type { Plate } from '../types'
 import { FormError } from './Auth'
@@ -64,6 +64,8 @@ function PlateDetailsContent() {
   const [sending, setSending] = useState(false)
   const [actionError, setActionError] = useState<string>()
   const { data, loading, error, retry } = useAsync(() => getPlate(id), [id, user?.id])
+  // Is someone already paying for this plate through Numrati? (only checked for signed-in users)
+  const { data: reservation } = useAsync(async () => (user ? getPlateReservation(id) : null), [id, user?.id])
 
   if (error) return <ErrorState onRetry={retry} />
   if (loading) return <PlateSkeleton />
@@ -130,6 +132,15 @@ function PlateDetailsContent() {
   }
 
   const unavailable = plate.status !== 'active'
+
+  // "Buy safely": pay through Numrati, the money is held until the plate is transferred at DVLD
+  const buySafely = () => {
+    if (needUser()) return
+    if (reservation?.mine && reservation.escrowId) return navigate(`/escrow/${reservation.escrowId}`)
+    if (user!.verificationStatus !== 'verified') return setActionError(t('more.needVerify'))
+    navigate(`/plates/${plate.id}/buy`)
+  }
+  const reservedByOther = Boolean(reservation?.reserved && !reservation.mine)
   const actions = dvld ? (
     // No seller to message or send a request to: the plate is bought at DVLD
     <div className="flex gap-3">
@@ -146,8 +157,14 @@ function PlateDetailsContent() {
     </Button>
   ) : (
     <div className="space-y-2">
+      {!unavailable && (
+        <Button variant="success" onClick={buySafely} disabled={reservedByOther}>
+          <Lock size={18} aria-hidden />
+          {reservedByOther ? t('escrow.reserved') : reservation?.mine ? t('escrow.viewOrder') : t('escrow.buySafely')}
+        </Button>
+      )}
       <div className="flex gap-3">
-        <Button onClick={purchase} disabled={sending || unavailable || Boolean(data.pendingRequestId)} className="flex-1">
+        <Button variant={unavailable ? 'primary' : 'secondary'} onClick={purchase} disabled={sending || unavailable || Boolean(data.pendingRequestId)} className="flex-1">
           {sending && <Loader2 size={18} className="animate-spin" aria-hidden />}
           {plate.sold ? t('details.sold') : data.pendingRequestId ? t('more.requestSent') : sending ? t('common.loading') : t('details.request')}
         </Button>

@@ -9,6 +9,7 @@ import {
   Heart,
   HeartCrack,
   Languages,
+  Lock,
   LogOut,
   MessageCircle,
   MessagesSquare,
@@ -151,10 +152,12 @@ const notificationIcons: Record<NotificationType, { icon: LucideIcon; tone: stri
   verification_rejected: { icon: ShieldAlert, tone: 'bg-danger/10 text-danger' },
   report_update: { icon: Bell, tone: 'bg-gold-tint text-[#8a6d33]' },
   account_banned: { icon: Ban, tone: 'bg-danger/10 text-danger' },
+  escrow_update: { icon: Lock, tone: 'bg-success/12 text-success' },
 }
 
 /** Where tapping a notification takes you */
 function notificationLink(n: NotificationItem) {
+  if (n.data.escrow_id) return `/escrow/${n.data.escrow_id}`
   if (n.data.conversation_id) return `/chats/${n.data.conversation_id}`
   if (n.type.startsWith('listing_')) return '/seller'
   if (n.type.startsWith('verification_')) return '/verify-id'
@@ -171,8 +174,10 @@ export function Notifications() {
 
   const text = (n: NotificationItem, part: 'title' | 'body') => {
     const values: Record<string, unknown> = { ...n.data, reason: n.data.reason ?? '—' }
-    for (const key of ['offered_price', 'old_price', 'new_price']) if (typeof n.data[key] === 'number') values[key] = formatNumber(n.data[key] as number)
+    for (const key of ['offered_price', 'old_price', 'new_price', 'amount']) if (typeof n.data[key] === 'number') values[key] = formatNumber(n.data[key] as number)
     if (n.data.status) values.status = t(`requestStatus.${n.data.status}`)
+    // Escrow notifications have one text per status (held, under_review, released, refunded)
+    if (n.type === 'escrow_update') return t(`notif.escrow_update.${n.data.status}.${part}`, values)
     return t(`notif.${n.type}.${part}`, values)
   }
 
@@ -533,6 +538,7 @@ export function Profile() {
         <h2 className="mt-6 mb-2.5 text-[13px] font-bold text-muted">{t('profile.account')}</h2>
         <div className="stagger space-y-2">
           <MenuRow icon={Tags} label={t('profile.myListings')} to="/seller" />
+          <MenuRow icon={Lock} tone="bg-success/12 text-success" label={t('escrow.myPayments')} to="/escrow" />
           <MenuRow icon={Heart} tone="bg-danger/10 text-danger" label={t('profile.saved')} to="/favorites" />
           <MenuRow icon={MessagesSquare} tone="bg-sky-500/12 text-sky-600" label={t('profile.chats')} to="/chats" badge={unreadChats} />
         </div>

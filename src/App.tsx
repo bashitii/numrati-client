@@ -6,6 +6,7 @@ import { AdminDashboard, AdminDvld, AdminListings, AdminLogin, AdminReports, Adm
 import { Login, Onboarding, Otp, Register, Splash, VerifyId } from './pages/Auth'
 import { Home, Search } from './pages/Browse'
 import { ErrorPage } from './pages/ErrorPage'
+import { AdminEscrow, BuySafely, EscrowOrder, MyPayments } from './pages/Escrow'
 import { EstimateInputPage, EstimateResultPage, SimilarPlates } from './pages/Estimate'
 import { PlateDetails, Success } from './pages/PlateDetails'
 import { AddListing, SellerAnalytics, SellerDashboard } from './pages/Seller'
@@ -36,6 +37,9 @@ export default function App() {
         <Route path="/home" element={<Home />} />
         <Route path="/search" element={<Search />} />
         <Route path="/plates/:id" element={<PlateDetails />} />
+        <Route path="/plates/:id/buy" element={<RequireAuth><BuySafely /></RequireAuth>} />
+        <Route path="/escrow" element={<RequireAuth><MyPayments /></RequireAuth>} />
+        <Route path="/escrow/:id" element={<RequireAuth><EscrowOrder /></RequireAuth>} />
         <Route path="/favorites" element={<RequireAuth><Favorites /></RequireAuth>} />
         <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />
         <Route path="/chats" element={<RequireAuth><Chats /></RequireAuth>} />
@@ -56,6 +60,7 @@ export default function App() {
       <Route path="/admin/listings" element={<RequireAuth admin><AdminListings /></RequireAuth>} />
       <Route path="/admin/reports" element={<RequireAuth admin><AdminReports /></RequireAuth>} />
       <Route path="/admin/dvld" element={<RequireAuth admin><AdminDvld /></RequireAuth>} />
+      <Route path="/admin/escrow" element={<RequireAuth admin><AdminEscrow /></RequireAuth>} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
