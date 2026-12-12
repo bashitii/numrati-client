@@ -9,6 +9,9 @@ import type { AssistantMessage, SavedChat } from '../services/assistant'
 import { askAssistant, deleteSavedChat, getChatHistory, getSavedChat } from '../services/assistant'
 import { useAuth } from '../store/auth'
 
+// Same limit as the server (routes/chat.ts)
+const MAX_QUESTION = 2000
+
 type Group = 'today' | 'yesterday' | 'lastWeek' | 'older'
 
 /** Puts each saved chat under Today, Yesterday, Last 7 days or Older */
@@ -41,6 +44,7 @@ export function Assistant() {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const [errorKey, setErrorKey] = useState<'error' | 'tooLong' | 'tooMany'>('error')
   // Saved chats of the signed-in user
   const [chats, setChats] = useState<SavedChat[]>([])
   const [chatsState, setChatsState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -108,7 +112,9 @@ export function Assistant() {
           })
       })
       loadChats() // the chat is now saved, so refresh the list
-    } catch {
+    } catch (err) {
+      const status = (err as { status?: number }).status
+      setErrorKey(status === 400 ? 'tooLong' : status === 429 ? 'tooMany' : 'error')
       setMessages(withQuestion)
       setError(true)
     } finally {
@@ -367,7 +373,7 @@ export function Assistant() {
 
                 {error && (
                   <p role="alert" className="animate-pop flex items-center gap-2 rounded-[14px] bg-danger/10 px-4 py-3 text-[13px] text-danger">
-                    <AlertCircle size={16} className="shrink-0" aria-hidden /> {t('assistant.error')}
+                    <AlertCircle size={16} className="shrink-0" aria-hidden /> {t(`assistant.${errorKey}`)}
                   </p>
                 )}
                 <div ref={end} />
@@ -381,6 +387,7 @@ export function Assistant() {
                 <input
                   value={text}
                   onChange={(e) => setText(e.target.value)}
+                  maxLength={MAX_QUESTION}
                   placeholder={t('assistant.placeholder')}
                   aria-label={t('assistant.placeholder')}
                   dir="auto"
@@ -401,6 +408,11 @@ export function Assistant() {
                   )}
                 </button>
               </div>
+              {text.length > MAX_QUESTION - 200 && (
+                <p className="mt-2 text-center text-[11px] font-semibold text-red-600">
+                  {t('assistant.charsLeft', { count: MAX_QUESTION - text.length, max: MAX_QUESTION })}
+                </p>
+              )}
               <p className="mt-2 text-center text-[10px] text-muted">{t('assistant.disclaimer')}</p>
             </div>
           </form>

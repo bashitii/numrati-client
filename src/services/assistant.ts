@@ -36,7 +36,10 @@ export async function askAssistant(
       history: history.slice(-12).map((m) => ({ role: m.role, text: m.text.slice(0, 4000) })),
     }),
   })
-  if (!response.ok || !response.body) throw new Error(`Assistant error ${response.status}`)
+  if (!response.ok || !response.body) {
+    // Keep the status so the page can say why (400 = message too long, 429 = too many messages)
+    throw Object.assign(new Error(`Assistant error ${response.status}`), { status: response.status })
+  }
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
