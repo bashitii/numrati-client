@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { AdminLayout } from './components/AdminLayout'
 import { AppLayout } from './components/AppLayout'
 import { Assistant } from './pages/Assistant'
 import { Chats, ChatConversation, Favorites, Notifications, Profile } from './pages/Account'
@@ -22,6 +23,11 @@ export default function App() {
   const mustSendId = user && user.role !== 'admin' && (user.verificationStatus === 'unverified' || user.verificationStatus === 'rejected')
   if (mustSendId && pathname !== '/verify-id') return <Navigate to="/verify-id" replace />
 
+  // Admins only use the admin pages. The one exception is a plate's page, so they can open a reported plate.
+  const isAdmin = user?.role === 'admin'
+  const adminMayOpen = pathname.startsWith('/admin') || /^\/plates\/[^/]+$/.test(pathname)
+  if (isAdmin && !adminMayOpen) return <Navigate to="/admin/dashboard" replace />
+
   return (
     <Routes>
       <Route path="/" element={<Splash />} />
@@ -33,7 +39,7 @@ export default function App() {
       <Route path="/success" element={<Success />} />
       <Route path="/error" element={<ErrorPage />} />
 
-      <Route element={<AppLayout />}>
+      <Route element={isAdmin ? <AdminLayout /> : <AppLayout />}>
         <Route path="/home" element={<Home />} />
         <Route path="/search" element={<Search />} />
         <Route path="/plates/:id" element={<PlateDetails />} />
@@ -55,12 +61,14 @@ export default function App() {
       </Route>
 
       <Route path="/admin" element={<AdminLogin />} />
-      <Route path="/admin/dashboard" element={<RequireAuth admin><AdminDashboard /></RequireAuth>} />
-      <Route path="/admin/users" element={<RequireAuth admin><AdminUsers /></RequireAuth>} />
-      <Route path="/admin/listings" element={<RequireAuth admin><AdminListings /></RequireAuth>} />
-      <Route path="/admin/reports" element={<RequireAuth admin><AdminReports /></RequireAuth>} />
-      <Route path="/admin/dvld" element={<RequireAuth admin><AdminDvld /></RequireAuth>} />
-      <Route path="/admin/escrow" element={<RequireAuth admin><AdminEscrow /></RequireAuth>} />
+      <Route element={<RequireAuth admin><AdminLayout /></RequireAuth>}>
+        <Route path="/admin/dashboard" element={<AdminDashboard />} />
+        <Route path="/admin/users" element={<AdminUsers />} />
+        <Route path="/admin/listings" element={<AdminListings />} />
+        <Route path="/admin/reports" element={<AdminReports />} />
+        <Route path="/admin/dvld" element={<AdminDvld />} />
+        <Route path="/admin/escrow" element={<AdminEscrow />} />
+      </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

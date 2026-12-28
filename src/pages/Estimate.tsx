@@ -5,7 +5,6 @@ import {
   BookmarkCheck,
   Calculator,
   Check,
-  Gem,
   ListOrdered,
   Loader2,
   Minimize2,
@@ -25,36 +24,30 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { GoldPlate, PlateTile } from '../components/Plate'
 import { Views } from '../components/PlateCards'
-import { BackButton, Badge, Button, Card, Container, cx, Field, PageHeader, Price, SelectField, SkeletonCards } from '../components/ui'
+import { BackButton, Badge, Button, Card, Container, cx, Field, PageHeader, Price, SkeletonCards } from '../components/ui'
 import { errorText, formatNumber, useAsync } from '../lib/hooks'
 import { detectTraits, estimatePrice, getPlates, saveEstimate } from '../services/api'
-import { formatPlateCode, PLATE_CODE_PATTERN } from '../lib/plate'
+import { ApiError } from '../services/http'
+import { formatPlateCode, PLATE_CODE_PATTERN, plateLink } from '../lib/plate'
 import { useAuth } from '../store/auth'
 import { FormError } from './Auth'
-import type { Category, EstimateResult, Governorate } from '../types'
-import { categoryOptions, governorateOptions } from './Seller'
+import type { EstimateResult } from '../types'
 
-type Trait = 'sequential' | 'repeated' | 'short' | 'specialLetters'
-const traitLabels: Record<Trait, string> = { sequential: 'sequential', repeated: 'repeated', short: 'short', specialLetters: 'special' }
-const traitIcons: Record<Trait, LucideIcon> = { sequential: ListOrdered, repeated: Repeat, short: Minimize2, specialLetters: Gem }
+const traitList: { key: 'sequential' | 'repeated' | 'short'; icon: LucideIcon }[] = [
+  { key: 'sequential', icon: ListOrdered },
+  { key: 'repeated', icon: Repeat },
+  { key: 'short', icon: Minimize2 },
+]
 
 export function EstimateInputPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [code, setCode] = useState('')
-  const [category, setCategory] = useState<Category>('special')
-  const [governorate, setGovernorate] = useState<Governorate>('amman')
-  const [traits, setTraits] = useState<Record<Trait, boolean>>({ sequential: false, repeated: false, short: false, specialLetters: false })
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const valid = PLATE_CODE_PATTERN.test(code)
-
-  const updateCode = (value: string) => {
-    const next = formatPlateCode(value)
-    setCode(next)
-    setTraits((prev) => ({ ...prev, ...detectTraits(next) }))
-  }
+  const traits = detectTraits(code)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -63,17 +56,17 @@ export function EstimateInputPage() {
     setBusy(true)
     setError(undefined)
     try {
-      const result = await estimatePrice({ code, category, governorate, ...traits })
+      const result = await estimatePrice(code)
       navigate('/estimate/result', { state: result })
     } catch (err) {
-      setError(errorText(err))
+      setError(err instanceof ApiError && err.status === 503 ? t('estimate.unavailable') : errorText(err))
       setBusy(false)
     }
   }
 
   return (
     <main className="pb-10">
-      <div className="bg-gradient-to-b from-night to-[#2a1f0a] pt-4 pb-16">
+      <div className="dark-top bg-gradient-to-b from-night to-[#2a1f0a] pt-4 pb-16">
         <Container className="relative text-center">
           <div className="absolute start-1 top-1 lg:hidden">
             <BackButton light />
@@ -98,34 +91,31 @@ export function EstimateInputPage() {
               placeholder="10-232"
               value={code}
               maxLength={8}
-              onChange={(e) => updateCode(e.target.value)}
+              onChange={(e) => setCode(formatPlateCode(e.target.value))}
               error={touched && !valid ? t('listing.numberError') : undefined}
             />
-            <SelectField label={t('listing.category')} value={category} onChange={(e) => setCategory(e.target.value as Category)} options={categoryOptions.map((v) => ({ value: v, label: t(`category.${v}`) }))} />
-            <SelectField label={t('listing.governorate')} value={governorate} onChange={(e) => setGovernorate(e.target.value as Governorate)} options={governorateOptions.map((v) => ({ value: v, label: t(`governorate.${v}`) }))} />
-            <fieldset>
-              <legend className="text-[13px] font-bold">{t('estimate.traits')}</legend>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {(Object.keys(traitLabels) as Trait[]).map((key) => {
-                  const Icon = traitIcons[key]
-                  return (
-                    <label
-                      key={key}
-                      className={cx(
-                        'press flex cursor-pointer items-center gap-2 rounded-[14px] border px-3 py-2.5 text-[13px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-gold',
-                        traits[key] ? 'border-gold bg-gold-tint font-semibold text-ink' : 'border-line bg-white text-[#666] hover:border-gold',
-                      )}
-                    >
-                      <input type="checkbox" checked={traits[key]} onChange={(e) => setTraits({ ...traits, [key]: e.target.checked })} className="sr-only" />
-                      <span className={cx('grid size-7 shrink-0 place-items-center rounded-[9px] transition-colors', traits[key] ? 'bg-gold text-ink' : 'bg-offwhite text-muted')}>
-                        {traits[key] ? <Check key="on" size={15} strokeWidth={3} className="animate-pop" aria-hidden /> : <Icon size={15} aria-hidden />}
-                      </span>
-                      {t(`estimate.${traitLabels[key]}`)}
-                    </label>
-                  )
-                })}
-              </div>
-            </fieldset>
+            {/* Filled in from the plate number. The user can see it but not change it. */}
+            <div>
+              <p className="text-[13px] font-bold">{t('estimate.traits')}</p>
+              <p className="text-[11px] text-muted">{t('estimate.traitsAuto')}</p>
+              <ul className="mt-2 grid grid-cols-2 gap-2">
+                {traitList.map(({ key, icon: Icon }) => (
+                  <li
+                    key={key}
+                    className={cx(
+                      'flex items-center gap-2 rounded-[14px] border px-3 py-2.5 text-[13px]',
+                      traits[key] ? 'border-gold bg-gold-tint font-semibold text-ink' : 'border-line bg-offwhite text-muted',
+                    )}
+                  >
+                    <span className={cx('grid size-7 shrink-0 place-items-center rounded-[9px]', traits[key] ? 'bg-gold text-ink' : 'bg-white text-muted')}>
+                      {traits[key] ? <Check size={15} strokeWidth={3} aria-hidden /> : <Icon size={15} aria-hidden />}
+                    </span>
+                    {t(`estimate.${key}`)}
+                    <span className="sr-only">{t(traits[key] ? 'estimate.traitYes' : 'estimate.traitNo')}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
             <FormError message={error} />
             <Button type="submit" disabled={busy} className="!mt-6">
               {busy ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Calculator size={18} aria-hidden />}
@@ -175,16 +165,16 @@ export function EstimateResultPage() {
     if (!user) return navigate('/login', { state: { from: '/estimate' } })
     setSaved(true)
     try {
-      await saveEstimate(state.input)
+      await saveEstimate(state.input.code)
     } catch (err) {
       setSaved(false)
-      setSaveError(errorText(err))
+      setSaveError(err instanceof ApiError && err.status === 503 ? t('estimate.unavailable') : errorText(err))
     }
   }
 
   return (
     <main className="pb-10">
-      <div className="bg-gradient-to-b from-night to-[#2a1f0a] pb-8">
+      <div className="dark-top bg-gradient-to-b from-night to-[#2a1f0a] pb-8">
         <Container narrow className="!px-3">
           <div className="grid h-[76px] grid-cols-[40px_1fr_40px] items-center">
             <BackButton light fallback="/estimate" />
@@ -206,7 +196,7 @@ export function EstimateResultPage() {
         </Container>
       </div>
       <Container narrow className="space-y-4 pt-5">
-        {state.source === 'model' && state.confidenceLevel && (
+        {state.confidenceLevel && (
           // Real values from the price model (no invented percentages)
           <Card className="p-5">
             <div className="flex items-start justify-between gap-2">
@@ -241,31 +231,16 @@ export function EstimateResultPage() {
             </span>
             {t('estimate.factors')}
           </h2>
-          {state.source === 'model' && state.reasons?.length ? (
-            // Numrati's price model: the reasons behind the price
-            <ul className="stagger flex flex-wrap gap-2">
-              {state.reasons
-                .map((r) => reasonText(r, t))
-                .filter((r): r is string => Boolean(r))
-                .map((r) => (
-                  <li key={r} className="rounded-full bg-gold-tint px-3 py-1.5 text-[13px] font-semibold text-[#6f5523]">
-                    {r}
-                  </li>
-                ))}
-            </ul>
-          ) : (
-            <dl className="stagger">
-              {state.factors.map((f) => (
-                <div key={f.key} className="flex items-center justify-between rounded-[8px] px-3 py-2.5 text-[13px] odd:bg-offwhite">
-                  <dt>{t(`estimate.f.${f.key}`)}</dt>
-                  <dd dir="ltr" className={cx('font-bold', f.key === 'base' ? 'text-gold' : 'text-success')}>
-                    {f.key === 'base' ? '' : '+'}
-                    {formatNumber(f.amount)} JD
-                  </dd>
-                </div>
+          <ul className="stagger flex flex-wrap gap-2">
+            {(state.reasons ?? [])
+              .map((r) => reasonText(r, t))
+              .filter((r): r is string => Boolean(r))
+              .map((r) => (
+                <li key={r} className="rounded-full bg-gold-tint px-3 py-1.5 text-[13px] font-semibold text-[#6f5523]">
+                  {r}
+                </li>
               ))}
-            </dl>
-          )}
+          </ul>
         </Card>
         <Button to="/estimate/similar" linkState={state} className="!mt-5">
           <Scale size={18} aria-hidden /> {t('estimate.seeSimilar')}
@@ -275,7 +250,7 @@ export function EstimateResultPage() {
           {saved ? <BookmarkCheck key="saved" size={18} className="animate-pop text-success" aria-hidden /> : <Bookmark size={18} aria-hidden />}
           {saved ? t('estimate.saved') : t('estimate.save')}
         </Button>
-        <p className="text-center text-[11px] text-muted">{t(state.source === 'model' ? 'estimate.disclaimerModel' : 'estimate.disclaimer')}</p>
+        <p className="text-center text-[11px] text-muted">{t('estimate.disclaimerModel')}</p>
       </Container>
     </main>
   )
@@ -348,7 +323,7 @@ export function SimilarPlates() {
                     <Views count={p.views} />
                   </div>
                   {!p.sold && (
-                    <Link to={`/plates/${p.id}`} className="press group inline-flex items-center gap-1 rounded-[10px] bg-gold px-3.5 py-2.5 text-[12px] font-bold hover:bg-gold-light">
+                    <Link to={plateLink(p)} className="press group inline-flex items-center gap-1 rounded-[10px] bg-gold px-3.5 py-2.5 text-[12px] font-bold hover:bg-gold-light">
                       {t('common.view')}
                       <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" aria-hidden />
                     </Link>

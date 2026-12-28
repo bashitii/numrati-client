@@ -3,10 +3,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { formatNumber } from '../lib/hooks'
+import { plateLink } from '../lib/plate'
 import { useFavorites } from '../store/favorites'
 import type { Plate } from '../types'
-import { Plate as PlateArt, PlateTile } from './Plate'
-import { Badge, CategoryBadge, cx, OwnershipBadge, Price, VerifiedBadge } from './ui'
+import { Plate as PlateArt } from './Plate'
+import { CategoryBadge, cx, OwnershipBadge, Price } from './ui'
 
 export function HeartButton({ id, className, size = 20 }: { id: string; className?: string; size?: number }) {
   const { has, toggle } = useFavorites()
@@ -56,7 +57,7 @@ export function FeaturedCard({ plate }: { plate: Plate }) {
   const { t } = useTranslation()
   return (
     <Link
-      to={`/plates/${plate.id}`}
+      to={plateLink(plate)}
       className="shine lift group flex items-stretch gap-3 rounded-[22px] border border-gold/50 bg-[radial-gradient(120%_140%_at_100%_0%,#3a2c10_0%,#1a1408_55%,#0f0c05_100%)] p-3.5 shadow-l4 hover:border-gold lg:gap-8 lg:p-6"
     >
       <div className="grid flex-[1.1] place-items-center rounded-[16px] bg-white p-[5%]">
@@ -68,7 +69,7 @@ export function FeaturedCard({ plate }: { plate: Plate }) {
         <span className="inline-flex items-center gap-1 rounded-[10px] bg-gold px-2.5 py-1.5 text-[11px] font-bold text-ink">
           <Crown size={13} strokeWidth={2.4} aria-hidden /> {t('home.premium')}
         </span>
-        <Price value={plate.price} className="mt-1 text-[24px] font-extrabold text-white lg:text-[36px]" />
+        <Price value={plate.price} className="mt-1 text-[20px] font-extrabold whitespace-nowrap text-white lg:text-[36px]" />
         <span className="text-[11px] text-white/55">{plate.ownership === 'dvld' ? t('ownership.officialPrice') : t('home.asking')}</span>
         {plate.ownership === 'dvld' ? (
           <OwnershipBadge ownership="dvld" className="!bg-sky-400/15 !text-sky-300" />
@@ -87,50 +88,36 @@ export function FeaturedCard({ plate }: { plate: Plate }) {
   )
 }
 
-export function GridCard({ plate }: { plate: Plate }) {
+/** withButton: a wide button at the bottom (search page), instead of the views and a small link (home page) */
+export function GridCard({ plate, withButton }: { plate: Plate; withButton?: boolean }) {
+  const { t } = useTranslation()
+  const dvld = plate.ownership === 'dvld'
   return (
-    <Link to={`/plates/${plate.id}`} className="lift group block rounded-[20px] border border-transparent bg-white p-3.5 shadow-l2 hover:border-gold/40">
-      <div className="relative">
-        <PlateTile code={plate.code} className="h-[96px] !py-0 transition-colors duration-300 group-hover:bg-gold-tint/60" />
-        <span className="absolute end-1 top-1">
-          <HeartButton id={plate.id} className="bg-white/80 backdrop-blur" size={18} />
-        </span>
-      </div>
+    <Link to={plateLink(plate)} className="lift group flex flex-col rounded-[20px] border border-transparent bg-white p-3.5 shadow-l2 hover:border-gold/40">
+      <PlateArt code={plate.code} />
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
         <OwnershipBadge ownership={plate.ownership} />
         <CategoryBadge category={plate.category} />
       </div>
-      <Price value={plate.price} className="mt-2 text-[18px] font-bold" />
-      <div className="mt-1 flex items-center justify-between">
-        <Views count={plate.views} />
-        <ContactHint dvld={plate.ownership === 'dvld'} />
+      <div className="mt-1.5 flex items-center justify-between">
+        <Price value={plate.price} className="text-[18px] font-bold whitespace-nowrap" />
+        <HeartButton id={plate.id} size={19} />
       </div>
-    </Link>
-  )
-}
-
-export function ResultRow({ plate }: { plate: Plate }) {
-  const { t } = useTranslation()
-  return (
-    <Link to={`/plates/${plate.id}`} className="lift group flex items-center gap-3.5 rounded-[20px] border border-transparent bg-white p-3 shadow-l2 hover:border-gold/40">
-      <PlateTile code={plate.code} className="h-[56px] w-[90px] shrink-0 !p-1.5 transition-colors duration-300 group-hover:bg-gold-tint/60" />
-      <div className="min-w-0 flex-1">
-        <Price value={plate.price} className="text-[18px] font-bold" />
-        <p className="text-[12px] text-muted">{t(`category.${plate.category}`)}</p>
-        <div className="mt-0.5 flex flex-wrap gap-1">
-          <OwnershipBadge ownership={plate.ownership} />
-          {plate.ownership === 'owned' && plate.verified && <VerifiedBadge />}
-        </div>
-      </div>
-      <div className="flex flex-col items-end gap-2">
-        <div className="flex items-center gap-2">
+      {withButton ? (
+        <span
+          className={cx(
+            'mt-auto grid min-h-[42px] place-items-center rounded-[12px] px-2 text-center text-[13px] font-bold transition-colors',
+            plate.sold ? 'bg-line/60 text-[#666]' : 'bg-gold-tint text-[#765b26] group-hover:bg-gold group-hover:text-ink',
+          )}
+        >
+          {plate.sold ? t('estimate.sold') : dvld ? t('ownership.buyAtDvld') : t('common.contact')}
+        </span>
+      ) : (
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2">
           <Views count={plate.views} />
-          <HeartButton id={plate.id} />
+          <ContactHint dvld={dvld} />
         </div>
-        <Badge className="!px-3 !py-2 !text-[11px] transition-colors group-hover:bg-gold group-hover:text-ink">
-          {plate.ownership === 'dvld' ? t('ownership.buyAtDvld') : t('common.contact')}
-        </Badge>
-      </div>
+      )}
     </Link>
   )
 }
@@ -138,14 +125,16 @@ export function ResultRow({ plate }: { plate: Plate }) {
 export function RecentRow({ plate }: { plate: Plate }) {
   const { t } = useTranslation()
   return (
-    <Link to={`/plates/${plate.id}`} className="lift group flex items-center gap-3 rounded-[16px] border border-transparent bg-white p-3 shadow-l1 hover:border-gold/40">
-      <PlateTile code={plate.code} className="h-[46px] w-[72px] shrink-0 !rounded-[10px] !p-1" />
+    <Link to={plateLink(plate)} className="lift group flex items-center gap-3 rounded-[16px] border border-transparent bg-white p-3 shadow-l1 hover:border-gold/40">
+      <div className="w-[116px] shrink-0 lg:w-[156px]">
+        <PlateArt code={plate.code} />
+      </div>
       <div className="min-w-0 flex-1">
         <p className="text-[11px] text-muted">{t(`category.${plate.category}`)}</p>
-        <Price value={plate.price} className="text-[16px] font-bold" />
+        <Price value={plate.price} className="text-[16px] font-bold whitespace-nowrap" />
       </div>
       <OwnershipBadge ownership={plate.ownership} />
-      <ChevronRight size={20} className="text-line transition duration-300 group-hover:translate-x-1 group-hover:text-gold rtl:-scale-x-100 rtl:group-hover:-translate-x-1" aria-hidden />
+      <ChevronRight size={20} className="hidden lg:block text-line transition duration-300 group-hover:translate-x-1 group-hover:text-gold rtl:-scale-x-100 rtl:group-hover:-translate-x-1" aria-hidden />
     </Link>
   )
 }

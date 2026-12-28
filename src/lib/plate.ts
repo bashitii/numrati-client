@@ -21,3 +21,9 @@ export function formatPlateCode(raw: string) {
   const after = text.slice(dash + 1).replace(/-/g, '').slice(0, 5)
   return `${before}-${after}`
 }
+
+/**
+ * The link to a plate's page. Live plates use the number, e.g. /plates/7-777 (only one live listing per number).
+ * Other listings use the id, because the same number can be listed again later.
+ */
+export const plateLink = (plate: { id: string; code: string; status: string }) => `/plates/${plate.status === 'active' ? plate.code : plate.id}`

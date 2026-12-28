@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
-import { ArrowLeft, ArrowRight, BadgeCheck, Camera, CircleCheck, FileUp, Landmark, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BadgeCheck, Camera, CircleCheck, Eye, EyeOff, FileUp, Landmark, Trash2, UserRound } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { formatNumber } from '../lib/hooks'
@@ -117,24 +117,42 @@ export function CategoryBadge({ category }: { category: Category }) {
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; big?: boolean }
 
-export function Field({ label, error, big, className, ...rest }: FieldProps) {
+export function Field({ label, error, big, className, type, dir, ...rest }: FieldProps) {
+  const { t } = useTranslation()
   const id = useId()
+  const [showPassword, setShowPassword] = useState(false)
+  const isPassword = type === 'password'
   return (
-    <div className={className}>
+    <div className={cx('relative', className)}>
       <label
         htmlFor={id}
         className={cx(
-          'block rounded-[16px] border bg-white px-4 py-2.5 transition focus-within:border-2 focus-within:border-gold',
+          isPassword && 'pe-12',
+          'block rounded-[16px] border bg-white px-4 py-2.5 transition focus-within:border-gold focus-within:shadow-[0_0_0_4px_rgb(200_169_107/0.15)]',
           error ? 'border-danger bg-danger/5' : 'border-line',
         )}
       >
         <span className="block text-[11px] text-muted">{label}</span>
         <input
           id={id}
-          className={cx('mt-0.5 w-full bg-transparent text-ink outline-none placeholder:text-muted/70', big ? 'text-[26px] font-extrabold' : 'text-[15px]')}
+          type={isPassword && showPassword ? 'text' : type}
+          // Emails, passwords and numbers read left to right, but in Arabic they sit under the label on the right
+          dir={isPassword ? 'ltr' : dir}
+          placeholder={isPassword ? '••••••••' : undefined}
+          className={cx('mt-0.5 w-full bg-transparent text-ink outline-none placeholder:text-muted/70 rtl:text-right', big ? 'text-[26px] font-extrabold' : 'text-[15px]')}
           {...rest}
         />
       </label>
+      {isPassword && (
+        <button
+          type="button"
+          onClick={() => setShowPassword(!showPassword)}
+          aria-label={t(showPassword ? 'common.hidePassword' : 'common.showPassword')}
+          className="absolute end-2 top-3 grid size-10 place-items-center rounded-full text-muted hover:text-gold"
+        >
+          {showPassword ? <EyeOff size={19} aria-hidden /> : <Eye size={19} aria-hidden />}
+        </button>
+      )}
       {error && <p className="mt-1 px-1 text-[11px] text-danger">{error}</p>}
     </div>
   )
@@ -145,7 +163,7 @@ type SelectFieldProps = SelectHTMLAttributes<HTMLSelectElement> & { label: strin
 export function SelectField({ label, options, ...rest }: SelectFieldProps) {
   const id = useId()
   return (
-    <label htmlFor={id} className="relative block rounded-[16px] border border-line bg-white px-4 py-2.5 transition focus-within:border-2 focus-within:border-gold">
+    <label htmlFor={id} className="relative block rounded-[16px] border border-line bg-white px-4 py-2.5 transition focus-within:border-gold focus-within:shadow-[0_0_0_4px_rgb(200_169_107/0.15)]">
       <span className="block text-[11px] text-muted">{label}</span>
       <select id={id} className="mt-0.5 w-full appearance-none bg-transparent text-[15px] text-ink outline-none" {...rest}>
         {options.map((o) => (
@@ -158,6 +176,50 @@ export function SelectField({ label, options, ...rest }: SelectFieldProps) {
         ▼
       </span>
     </label>
+  )
+}
+
+/** A small "are you sure?" window. Show it only while it is needed: {open && <ConfirmDialog ... />} */
+export function ConfirmDialog({ title, body, confirmLabel, icon: Icon = Trash2, busy, onConfirm, onCancel }: { title: string; icon?: LucideIcon; body: ReactNode; confirmLabel: string; busy?: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  // showModal keeps the keyboard inside the window, and Esc closes it
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!busy) onCancel()
+      }}
+      // a click on the dark area around the window
+      onClick={(e) => e.target === e.currentTarget && !busy && onCancel()}
+      className="m-auto w-[calc(100%-2.5rem)] max-w-[380px] rounded-[22px] bg-white p-0 text-ink shadow-l4 backdrop:bg-black/60"
+    >
+      <div className="p-6 text-center">
+        <span className="mx-auto grid size-14 place-items-center rounded-full bg-danger/10 text-danger">
+          <Icon size={24} aria-hidden />
+        </span>
+        <h2 id={titleId} className="mt-4 text-[18px] font-bold">{title}</h2>
+        <div className="mt-2 text-[14px] leading-relaxed text-[#666]">{body}</div>
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <Button variant="secondary" autoFocus disabled={busy} onClick={onCancel}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="danger" disabled={busy} onClick={onConfirm}>
+            {busy ? t('common.loading') : confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </dialog>
   )
 }
 
@@ -218,7 +280,7 @@ export function BackButton({ fallback = '/home', light }: { fallback?: string; l
 
 export function PageHeader({ title, back, right }: { title: ReactNode; back?: string | false; right?: ReactNode }) {
   return (
-    <header className="bg-white">
+    <header className="bg-white lg:bg-transparent">
       <div className="mx-auto grid h-[76px] max-w-[1120px] grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 lg:px-5">
         <div>{back !== false && <BackButton fallback={back} />}</div>
         <h1 className="truncate text-center text-[18px] font-bold">{title}</h1>

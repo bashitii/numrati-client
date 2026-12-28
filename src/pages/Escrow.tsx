@@ -6,9 +6,11 @@ import { CircleCheck, Clock, CreditCard, FileUp, Landmark, Loader2, Lock, Shield
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { adminButton, adminInput, AdminPage, InfoRows, PickButton, Pill } from '../components/AdminLayout'
 import { Plate as PlateArt } from '../components/Plate'
 import { Badge, Button, Card, Chip, Container, cx, FileDrop, PageHeader, Price, SkeletonCards } from '../components/ui'
 import { errorText, formatNumber, useAsync } from '../lib/hooks'
+import { plateLink } from '../lib/plate'
 import { admin, getMyPayments, getPayment, getPlate, payWithEscrow, uploadTransferDocument } from '../services/api'
 import { useAuth } from '../store/auth'
 import type { EscrowPayment, EscrowStatus } from '../types'
@@ -83,7 +85,7 @@ export function BuySafely() {
 
   return (
     <main className="pb-10">
-      <PageHeader title={t('escrow.checkoutTitle')} back={`/plates/${plate.id}`} />
+      <PageHeader title={t('escrow.checkoutTitle')} back={plateLink(plate)} />
       <Container narrow className="stagger space-y-4 pt-4">
         <Card className="p-5">
           <p className="text-[12px] text-muted">{t('escrow.summary')}</p>
@@ -267,7 +269,7 @@ export function EscrowOrder() {
             <FileDrop title={t('escrow.uploadTitle')} hint={t('escrow.uploadHint')} icon={FileUp} button={t('common.upload')} accept="image/*,application/pdf" onFile={setFile} />
             <label className="block text-[12px] font-semibold text-muted">
               {t('escrow.noteLabel')}
-              <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} className="mt-1 w-full resize-none rounded-[12px] border border-line bg-white p-3 text-[14px] font-normal text-ink outline-none focus:border-gold" />
+              <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} className="mt-1 w-full resize-none rounded-[12px] border border-line bg-white p-3 text-[14px] font-normal text-ink outline-none transition focus:border-gold focus:shadow-[0_0_0_4px_rgb(200_169_107/0.15)]" />
             </label>
             <FormError message={uploadError} />
             <Button onClick={send} disabled={busy}>
@@ -340,6 +342,17 @@ export function MyPayments() {
 // ---------------------------------------------------------------------------
 // /admin/escrow  Check documents, release or refund
 // ---------------------------------------------------------------------------
+/** Small picture of the new ownership document. A PDF can't be shown as a picture, so it gets an icon. */
+function AdminDocument({ url }: { url: string }) {
+  const { t } = useTranslation()
+  const [broken, setBroken] = useState(false)
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="grid h-[150px] place-items-center overflow-hidden rounded-[14px] bg-[#ececec] text-[#666]">
+      {broken ? <FileUp size={40} strokeWidth={1.6} aria-label={t('escrow.uploadTitle')} /> : <img src={url} alt={t('escrow.uploadTitle')} className="h-[150px] w-full object-cover" onError={() => setBroken(true)} />}
+    </a>
+  )
+}
+
 export function AdminEscrow() {
   const { t } = useTranslation()
   const [filter, setFilter] = useState<'open' | 'released' | 'refunded' | 'all'>('open')
@@ -380,6 +393,7 @@ export function AdminEscrow() {
     }
   }
 
+  const open = selected?.status === 'under_review' || selected?.status === 'held'
   const totals = data?.totals
   const stats = [
     { label: t('escrowAdmin.held'), value: `${formatNumber(totals?.heldAmount ?? 0)} JD` },
@@ -390,109 +404,117 @@ export function AdminEscrow() {
   const checkLabels = [t('escrowAdmin.check1', { code: selected?.plateCode ?? '' }), t('escrowAdmin.check2'), t('escrowAdmin.check3')]
 
   return (
-    <main className="min-h-dvh bg-offwhite pb-10">
-      <PageHeader title={`🔒 ${t('escrowAdmin.title')}`} back="/admin/dashboard" />
-      <Container className="pt-4">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {stats.map((s) => (
-            <Card key={s.label} className="p-4">
-              <p className="text-[11px] text-muted">{s.label}</p>
-              <p dir="ltr" className="text-[22px] font-extrabold rtl:text-end">{s.value}</p>
-            </Card>
-          ))}
-        </div>
-        <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
-          {(['open', 'released', 'refunded', 'all'] as const).map((f) => (
-            <Chip key={f} active={filter === f} onClick={() => { setFilter(f); setSelectedId(undefined) }}>{t(`escrowAdmin.filter.${f}`)}</Chip>
-          ))}
-        </div>
+    <AdminPage title={t('admin.nav.payments')}>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((s) => (
+          <Card key={s.label} className="px-5 py-[18px]">
+            <p dir="ltr" className="text-[22px] font-extrabold lg:text-[26px] rtl:text-right">{s.value}</p>
+            <p className="text-[13px] text-[#5f5f5f]">{s.label}</p>
+          </Card>
+        ))}
+      </div>
+      <div className="flex gap-2 overflow-x-auto py-1">
+        {(['open', 'released', 'refunded', 'all'] as const).map((f) => (
+          <button
+            key={f}
+            aria-pressed={filter === f}
+            onClick={() => {
+              setFilter(f)
+              setSelectedId(undefined)
+            }}
+            className={cx('press min-h-[44px] shrink-0 rounded-[12px] border px-4 text-[14px] font-semibold', filter === f ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-gold')}
+          >
+            {t(`escrowAdmin.filter.${f}`)}
+          </button>
+        ))}
+      </div>
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
-          <Card className="overflow-x-auto">
-            {loading ? (
-              <div className="p-5"><SkeletonCards count={2} /></div>
-            ) : !items.length ? (
-              <p className="p-10 text-center text-[14px] text-muted">{t('admin.allDone')}</p>
+      {loading ? (
+        <SkeletonCards count={2} />
+      ) : !selected ? (
+        <Card className="p-12 text-center text-[16px] font-bold">{t('escrowAdmin.empty')}</Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[2.1fr_1fr] lg:items-start">
+          <Card key={selected.id} className="animate-rise space-y-[18px] p-5 lg:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="w-[200px]">
+                  <PlateArt code={selected.plateCode} />
+                </div>
+                <Price value={selected.amount} className="text-[22px] font-extrabold" />
+              </div>
+              <Pill tone={statusTone[selected.status]}>{t(`escrow.status.${selected.status}`)}</Pill>
+            </div>
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <div>
+                {selected.documentUrl ? (
+                  <>
+                    <AdminDocument key={selected.documentUrl} url={selected.documentUrl} />
+                    <a href={selected.documentUrl} target="_blank" rel="noreferrer" className={cx(adminButton.plain, 'mt-2.5 w-full')}>
+                      {t('escrowAdmin.openDoc')}
+                    </a>
+                  </>
+                ) : (
+                  <p className="grid h-[150px] place-items-center rounded-[14px] bg-[#ececec] p-4 text-center text-[14px] text-[#5f5f5f]">{t('escrowAdmin.noDoc')}</p>
+                )}
+                {selected.documentNote && <p className="mt-2.5 rounded-[12px] bg-offwhite p-3 text-[14px] break-words">“{selected.documentNote}”</p>}
+              </div>
+              <InfoRows
+                rows={[
+                  { label: t('escrow.buyer'), value: selected.buyerName },
+                  { label: t('escrow.seller'), value: selected.sellerName },
+                  { label: t('escrowAdmin.releaseAmount'), value: <Price value={selected.sellerAmount} /> },
+                  { label: t('escrow.fee', { percent: FEE_PERCENT }), value: <Price value={selected.fee} /> },
+                  ...(open ? [{ label: t('escrow.deadline'), value: shortDate(selected.deadlineAt) }] : []),
+                ]}
+              />
+            </div>
+            {selected.status === 'under_review' && (
+              <fieldset>
+                <legend className="text-[16px] font-extrabold">{t('escrowAdmin.checkTitle')}</legend>
+                {checkLabels.map((label, i) => (
+                  <label key={i} className="flex min-h-[44px] items-center gap-3 text-[14px] font-semibold">
+                    <input type="checkbox" checked={checks[i]} onChange={(e) => setChecks(checks.map((c, j) => (j === i ? e.target.checked : c)))} className="size-5 shrink-0 accent-[#17683a]" />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {open ? (
+              <>
+                <input value={note} onChange={(e) => setNote(e.target.value)} aria-label={t('escrowAdmin.notePlaceholder')} placeholder={t('escrowAdmin.notePlaceholder')} maxLength={500} className={adminInput} />
+                <FormError message={actionError} />
+                <div className="flex gap-2.5">
+                  {selected.status === 'under_review' && (
+                    <button className={cx(adminButton.green, 'min-h-[52px] flex-1')} onClick={() => decide('release')} disabled={busy}>
+                      {t('escrowAdmin.release')}
+                    </button>
+                  )}
+                  <button className={cx(adminButton.red, 'min-h-[52px] flex-1')} onClick={() => decide('refund')} disabled={busy}>
+                    {t('escrowAdmin.refund')}
+                  </button>
+                </div>
+              </>
             ) : (
-              <table className="w-full text-[13px]">
-                <thead>
-                  <tr className="text-start text-[11px] text-muted">
-                    <th className="p-3 text-start font-medium">{t('details.number')}</th>
-                    <th className="p-3 text-start font-medium">{t('escrow.buyer')}</th>
-                    <th className="p-3 text-start font-medium">{t('details.price')}</th>
-                    <th className="p-3 text-start font-medium">{t('escrowAdmin.status')}</th>
-                    <th className="p-3 text-start font-medium">{t('escrow.deadline')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((p) => (
-                    <tr key={p.id} onClick={() => pick(p.id)} className={cx('cursor-pointer border-t border-line hover:bg-gold-tint/40', selected?.id === p.id && 'bg-gold-tint/50')}>
-                      <td className="p-3 font-bold" dir="ltr">{p.plateCode}</td>
-                      <td className="p-3">{p.buyerName}</td>
-                      <td className="p-3"><Price value={p.amount} /></td>
-                      <td className="p-3"><EscrowBadge status={p.status} /></td>
-                      <td className="p-3">{p.status === 'held' || p.status === 'under_review' ? shortDate(p.deadlineAt) : '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              selected.adminNote && <p className="text-[14px] text-[#5f5f5f]">{selected.adminNote}</p>
             )}
           </Card>
-
-          {selected && !loading && (
-            <Card key={selected.id} className="animate-rise space-y-4 p-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-bold" dir="ltr">{selected.plateCode}</h2>
-                <EscrowBadge status={selected.status} />
-              </div>
-              {selected.documentUrl ? (
-                <a href={selected.documentUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-[14px] border border-line bg-offwhite">
-                  <img src={selected.documentUrl} alt={t('escrow.uploadTitle')} className="h-[180px] w-full object-cover" onError={(e) => (e.currentTarget.style.display = 'none')} />
-                  <p className="py-2 text-center text-[12px] font-semibold text-gold">{t('escrowAdmin.openDoc')}</p>
-                </a>
-              ) : (
-                <p className="rounded-[14px] bg-offwhite p-4 text-center text-[12px] text-muted">{t('escrowAdmin.noDoc')}</p>
-              )}
-              {selected.documentNote && <p className="rounded-[12px] bg-offwhite p-3 text-[12px]">“{selected.documentNote}”</p>}
-              <div className="border-t border-line pt-2">
-                <Row label={t('escrow.buyer')}>{selected.buyerName}</Row>
-                <Row label={t('escrow.seller')}>{selected.sellerName}</Row>
-                <Row label={t('escrowAdmin.releaseAmount')}><Price value={selected.sellerAmount} /></Row>
-                <Row label={t('escrow.fee', { percent: FEE_PERCENT })}><Price value={selected.fee} /></Row>
-              </div>
-
-              {selected.status === 'under_review' || selected.status === 'held' ? (
-                <>
-                  {selected.status === 'under_review' && (
-                    <div className="space-y-2 rounded-[14px] bg-offwhite p-3">
-                      {checkLabels.map((label, i) => (
-                        <label key={i} className="flex items-center gap-2 text-[12px]">
-                          <input type="checkbox" checked={checks[i]} onChange={(e) => setChecks(checks.map((c, j) => (j === i ? e.target.checked : c)))} className="size-4 accent-[#c8a45c]" />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                  <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('escrowAdmin.notePlaceholder')} maxLength={500} rows={2} className="w-full resize-none rounded-[12px] border border-line bg-white p-3 text-[13px] outline-none focus:border-gold" />
-                  <FormError message={actionError} />
-                  <div className="flex gap-2">
-                    <Button variant="danger" onClick={() => decide('refund')} disabled={busy} className="flex-1 !min-h-11 !text-[13px]">
-                      {t('escrowAdmin.refund')}
-                    </Button>
-                    {selected.status === 'under_review' && (
-                      <Button variant="success" onClick={() => decide('release')} disabled={busy} className="flex-1 !min-h-11 !text-[13px]">
-                        {t('escrowAdmin.release')}
-                      </Button>
-                    )}
-                  </div>
-                </>
-              ) : (
-                selected.adminNote && <p className="text-[12px] text-muted">{selected.adminNote}</p>
-              )}
-            </Card>
-          )}
+          <Card className="space-y-2 p-4">
+            <h2 className="mb-3 text-[17px] font-extrabold">
+              {t('escrowAdmin.orders')} ({items.length})
+            </h2>
+            {items.map((p) => (
+              <PickButton key={p.id} on={p.id === selected.id} disabled={busy} onClick={() => pick(p.id)} className="space-y-2">
+                <PlateArt code={p.plateCode} />
+                <span className="flex items-center justify-between gap-2">
+                  <Price value={p.amount} className="text-[15px] font-extrabold" />
+                  <Pill tone={statusTone[p.status]}>{t(`escrow.status.${p.status}`)}</Pill>
+                </span>
+              </PickButton>
+            ))}
+          </Card>
         </div>
-      </Container>
-    </main>
+      )}
+    </AdminPage>
   )
 }

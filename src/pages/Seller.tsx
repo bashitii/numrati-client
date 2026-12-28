@@ -1,15 +1,13 @@
-import { Banknote, ChartColumn, Check, CircleCheckBig, ClipboardList, Eye, FileText, HandCoins, IdCard, ListChecks, Pencil, Plus, Rocket, ShieldAlert, ShieldCheck, Sparkles, Store, Tags, Trash2, TrendingDown, TrendingUp, Users, WandSparkles } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { ChartColumn, CircleCheckBig, Eye, FileText, HandCoins, ListChecks, Pencil, Plus, ShieldAlert, ShieldCheck, Store, Tags, Trash2, TrendingDown, TrendingUp, Users } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plate, PlateTile } from '../components/Plate'
 import { Views } from '../components/PlateCards'
-import { Avatar, Badge, Button, Card, Container, cx, Field, FileDrop, PageHeader, Price, SectionHead, SelectField, SkeletonCards } from '../components/ui'
+import { Avatar, Badge, Button, Card, Container, cx, Field, PageHeader, Price, SectionHead, SelectField, SkeletonCards, CategoryBadge, OwnershipBadge } from '../components/ui'
 import { errorText, formatNumber, useAsync } from '../lib/hooks'
-import { createListing, detectTraits, estimatePrice, getAnalytics, getMyListings, markSold, removeListing, updateListing } from '../services/api'
-import { formatPlateCode, PLATE_CODE_PATTERN } from '../lib/plate'
+import { createListing, estimatePrice, getAnalytics, getMyListings, markSold, removeListing, updateListing } from '../services/api'
+import { formatPlateCode, PLATE_CODE_PATTERN, plateLink } from '../lib/plate'
 import { useAuth } from '../store/auth'
 import type { Category, Governorate, ListingStatus } from '../types'
 import { FormError } from './Auth'
@@ -83,7 +81,7 @@ export function SellerDashboard() {
 
   return (
     <main>
-      <div className="bg-gradient-to-b from-night to-[#1a1408] py-8 lg:py-10">
+      <div className="dark-top bg-gradient-to-b from-night to-[#1a1408] py-8 lg:py-10">
         <Container className="flex items-center gap-3">
           <Avatar letter={user.fullName.charAt(0)} size={52} className="border-2 !bg-gold/15" />
           <div className="min-w-0 flex-1">
@@ -147,7 +145,7 @@ export function SellerDashboard() {
             <div className="stagger grid gap-3 lg:grid-cols-2">
               {listings.map((p) => (
                 <Card key={p.id} className={cx('lift flex items-center gap-3 p-3.5', busyId === p.id && 'opacity-60')}>
-                  <Link to={`/plates/${p.id}`} className="shrink-0">
+                  <Link to={plateLink(p)} className="shrink-0">
                     <PlateTile code={p.code} className="h-[56px] w-[84px] !p-1.5" />
                   </Link>
                   <div className="min-w-0 flex-1">
@@ -191,34 +189,55 @@ export function SellerDashboard() {
 }
 
 
-function StepTitle({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
-  return (
-    <h2 className="flex items-center gap-2 text-[16px] font-bold">
-      <span className="animate-pop grid size-8 place-items-center rounded-[10px] bg-gold-tint text-[#8a6d33]">
-        <Icon size={17} strokeWidth={2.2} aria-hidden />
-      </span>
-      {children}
-    </h2>
-  )
-}
-
 function Stepper({ step, labels }: { step: number; labels: string[] }) {
   return (
-    <ol className="flex justify-between px-1">
+    <ol className="grid grid-cols-4 gap-2 lg:gap-3">
       {labels.map((label, i) => (
-        <li key={label} className="flex flex-1 flex-col items-center gap-1 text-center">
-          <span
-            className={cx(
-              'grid size-[30px] place-items-center rounded-full border-2 text-[12px] font-bold transition-all duration-500',
-              i < step ? 'border-gold bg-gold' : i === step ? 'animate-glow border-gold bg-gold-tint text-[#8a6d33]' : 'border-line text-muted',
-            )}
-          >
-            {i < step ? <Check key="done" size={15} strokeWidth={3} className="animate-pop" aria-hidden /> : i + 1}
-          </span>
-          <span className={cx('text-[11px]', i === step ? 'font-bold text-[#8a6d33]' : 'text-muted')}>{label}</span>
+        <li key={label} aria-current={i === step ? 'step' : undefined} className={cx('text-[11px] lg:text-[14px]', i === step ? 'font-extrabold' : i < step ? 'font-semibold' : 'text-[#6a6a6a]')}>
+          <span className={cx('mb-2 block h-[7px] rounded-full transition-colors duration-500', i <= step ? 'bg-gold' : 'bg-[#dddddd]')} />
+          {label}
         </li>
       ))}
     </ol>
+  )
+}
+
+const MAX_DOC_MB = 10 // same limit as the server
+
+/** The ownership document (PDF or photo). The seller can't continue without it. */
+function DocUpload({ doc, onFile, error }: { doc: File | null; onFile: (file: File) => void; error?: string }) {
+  const { t } = useTranslation()
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div>
+      <div className={cx('flex flex-wrap items-center gap-3.5 rounded-[16px] border-2 border-dashed p-4', error ? 'border-danger bg-danger/5' : doc ? 'border-success bg-success/5' : 'border-[#b9b9b9]')}>
+        <span className={cx('grid size-12 shrink-0 place-items-center rounded-[14px]', doc ? 'bg-success/12 text-success' : 'bg-gold-tint text-[#765b26]')}>
+          {doc ? <CircleCheckBig size={22} aria-hidden /> : <FileText size={22} aria-hidden />}
+        </span>
+        <div className="min-w-[150px] flex-1">
+          <p className="text-[15px] font-bold">
+            {t('listing.uploadDoc')} <span className="text-danger">*</span>
+          </p>
+          <p dir="auto" className="text-[13px] break-all text-[#5f5f5f]">{doc ? doc.name : t('listing.uploadHint')}</p>
+        </div>
+        <button type="button" onClick={() => input.current?.click()} className="press min-h-[44px] rounded-[12px] border border-line bg-white px-5 text-[14px] font-bold hover:border-gold">
+          {t(doc ? 'listing.changeFile' : 'listing.chooseFile')}
+        </button>
+        <input
+          ref={input}
+          type="file"
+          hidden
+          accept=".pdf,image/jpeg,image/png,image/webp"
+          aria-label={t('listing.uploadDoc')}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) onFile(file)
+            e.target.value = ''
+          }}
+        />
+      </div>
+      {error && <p role="alert" className="mt-1.5 px-1 text-[12px] text-danger">{error}</p>}
+    </div>
   )
 }
 
@@ -231,10 +250,12 @@ export function AddListing() {
   const [category, setCategory] = useState<Category>('special')
   const [governorate, setGovernorate] = useState<Governorate>('amman')
   const [doc, setDoc] = useState<File | null>(null)
+  const [docTooBig, setDocTooBig] = useState(false)
   const [owner, setOwner] = useState(user?.fullName ?? '')
   const [nationalId, setNationalId] = useState('')
   const [price, setPrice] = useState('')
   const [suggested, setSuggested] = useState<number>()
+  const [noEstimate, setNoEstimate] = useState(false)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -247,21 +268,28 @@ export function AddListing() {
     if (step !== 2) return
     let active = true
     setSuggested(undefined)
-    estimatePrice({ code, category, governorate, specialLetters: false, ...detectTraits(code) })
+    setNoEstimate(false)
+    estimatePrice(code)
       .then((r) => active && setSuggested(r.suggested))
-      .catch(() => undefined)
+      .catch(() => active && setNoEstimate(true))
     return () => {
       active = false
     }
-  }, [step, code, category, governorate])
+  }, [step, code])
 
-  const stepValid = [codeValid, Boolean(owner.trim().length >= 2 && /^\d{10}$/.test(nationalId)), Number(price) >= 50, true][step]
+  const pickDoc = (file: File) => {
+    const tooBig = file.size > MAX_DOC_MB * 1024 * 1024
+    setDocTooBig(tooBig)
+    if (!tooBig) setDoc(file)
+  }
+
+  const stepValid = [codeValid && Boolean(doc), Boolean(owner.trim().length >= 2 && /^\d{10}$/.test(nationalId)), Number(price) >= 50, true][step]
 
   const publish = async () => {
     setBusy(true)
     setError(undefined)
     try {
-      await createListing({ code, category, governorate, price: Number(price), ownerName: owner.trim(), ownerNationalId: nationalId, estimatedValue: suggested, ownershipDoc: doc })
+      await createListing({ code, category, governorate, price: Number(price), ownerName: owner.trim(), ownerNationalId: nationalId, ownershipDoc: doc })
       refresh()
       navigate('/success', { state: { code, price: Number(price), listing: true } })
     } catch (err) {
@@ -284,91 +312,100 @@ export function AddListing() {
     { label: t('listing.category'), value: t(`category.${category}`) },
     { label: t('listing.governorate'), value: t(`governorate.${governorate}`) },
     { label: t('listing.ownerName'), value: owner },
-    { label: t('details.price'), value: <Price value={Number(price)} className="text-gold" /> },
+    { label: t('listing.uploadDoc'), value: <span dir="auto">{doc?.name}</span> },
+    { label: t('details.price'), value: <Price value={Number(price)} /> },
   ]
 
   return (
     <main className="pb-10">
       <PageHeader title={t('listing.title')} back="/seller" />
-      <Container narrow className="pt-4">
+      <Container className="pt-6">
         <VerifyBanner />
         <Stepper step={step} labels={labels} />
-        <Card key={step} className="animate-rise mt-4 space-y-3.5 p-5">
-          {step === 0 && (
-            <>
-              <StepTitle icon={ClipboardList}>{t('listing.info')}</StepTitle>
-              <Field
-                label={t('listing.number')}
-                dir="ltr"
-                inputMode="numeric"
-                placeholder={t('listing.numberPh')}
-                value={code}
-                maxLength={8}
-                onChange={(e) => setCode(formatPlateCode(e.target.value))}
-                error={touched && !codeValid ? t('listing.numberError') : undefined}
-              />
-              <SelectField label={t('listing.category')} value={category} onChange={(e) => setCategory(e.target.value as Category)} options={categoryOptions.map((v) => ({ value: v, label: t(`category.${v}`) }))} />
-              <SelectField label={t('listing.governorate')} value={governorate} onChange={(e) => setGovernorate(e.target.value as Governorate)} options={governorateOptions.map((v) => ({ value: v, label: t(`governorate.${v}`) }))} />
-              <div className="rounded-[20px] border border-gold/30 bg-cream/60 p-4 text-center">
-                <p className="mb-2 text-[12px] text-muted">{t('listing.preview')}</p>
-                <div className="mx-auto max-w-[200px]">
-                  <Plate code={code || '15-51552'} />
+        <div className="mt-6 grid gap-5 lg:grid-cols-[1.9fr_1fr] lg:items-start">
+          <Card key={step} className="animate-rise space-y-4 p-5 lg:p-7">
+            {step === 0 && (
+              <>
+                <h2 className="text-[19px] font-extrabold">{t('listing.info')}</h2>
+                <Field
+                  label={t('listing.number')}
+                  dir="ltr"
+                  inputMode="numeric"
+                  placeholder={t('listing.numberPh')}
+                  value={code}
+                  maxLength={8}
+                  onChange={(e) => setCode(formatPlateCode(e.target.value))}
+                  error={touched && !codeValid ? t('listing.numberError') : undefined}
+                />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <SelectField label={t('listing.category')} value={category} onChange={(e) => setCategory(e.target.value as Category)} options={categoryOptions.map((v) => ({ value: v, label: t(`category.${v}`) }))} />
+                  <SelectField label={t('listing.governorate')} value={governorate} onChange={(e) => setGovernorate(e.target.value as Governorate)} options={governorateOptions.map((v) => ({ value: v, label: t(`governorate.${v}`) }))} />
                 </div>
-              </div>
-              <h3 className="flex items-center gap-1.5 text-[14px] font-bold"><FileText size={16} className="text-[#8a6d33]" aria-hidden /> {t('listing.uploadDoc')}</h3>
-              <FileDrop hint={t('listing.uploadHint')} accept=".pdf,image/jpeg,image/png,image/webp" button={t('common.upload')} onFile={setDoc} />
-            </>
-          )}
-          {step === 1 && (
-            <>
-              <StepTitle icon={IdCard}>{t('listing.ownerTitle')}</StepTitle>
-              <Field label={t('listing.ownerName')} value={owner} onChange={(e) => setOwner(e.target.value)} error={touched && owner.trim().length < 2 ? required : undefined} />
-              <Field label={t('listing.ownerId')} dir="ltr" inputMode="numeric" maxLength={10} placeholder="9XXXXXXXXX" value={nationalId} onChange={(e) => setNationalId(e.target.value.replace(/\D/g, ''))} error={touched && !/^\d{10}$/.test(nationalId) ? required : undefined} />
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <StepTitle icon={Banknote}>{t('listing.priceTitle')}</StepTitle>
-              <Field label={t('listing.price')} dir="ltr" inputMode="numeric" big value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} error={touched && Number(price) < 50 ? required : undefined} />
-              <div className="flex items-center justify-between rounded-[16px] border border-gold/30 bg-cream/60 p-4">
-                <div>
-                  <p className="flex items-center gap-1 text-[12px] text-muted"><Sparkles size={13} className="text-gold" aria-hidden /> {t('listing.aiHint')}</p>
-                  {suggested ? <Price value={suggested} className="text-[20px] font-extrabold text-gold" /> : <p className="text-[13px] text-muted">{t('common.loading')}</p>}
-                </div>
-                <button disabled={!suggested} onClick={() => setPrice(String(suggested))} className="press inline-flex items-center gap-1 rounded-[10px] bg-gold px-3 py-2 text-[12px] font-bold hover:bg-gold-light disabled:opacity-50">
-                  <WandSparkles size={14} aria-hidden /> {t('listing.useSuggested')}
-                </button>
-              </div>
-            </>
-          )}
-          {step === 3 && (
-            <>
-              <StepTitle icon={Rocket}>{t('listing.publishTitle')}</StepTitle>
-              <div className="mx-auto max-w-[220px] py-2">
-                <Plate code={code} />
-              </div>
-              <dl>
-                {summary.map((row) => (
-                  <div key={row.label} className="flex justify-between rounded-[8px] px-3 py-2.5 text-[13px] odd:bg-offwhite">
-                    <dt className="text-muted">{row.label}</dt>
-                    <dd className="font-bold">{row.value}</dd>
+                <DocUpload doc={doc} onFile={pickDoc} error={docTooBig ? t('listing.docTooBig') : touched && !doc ? t('listing.docRequired') : undefined} />
+              </>
+            )}
+            {step === 1 && (
+              <>
+                <h2 className="text-[19px] font-extrabold">{t('listing.ownerTitle')}</h2>
+                <Field label={t('listing.ownerName')} value={owner} onChange={(e) => setOwner(e.target.value)} error={touched && owner.trim().length < 2 ? required : undefined} />
+                <Field label={t('listing.ownerId')} dir="ltr" inputMode="numeric" maxLength={10} placeholder="9XXXXXXXXX" value={nationalId} onChange={(e) => setNationalId(e.target.value.replace(/\D/g, ''))} error={touched && !/^\d{10}$/.test(nationalId) ? required : undefined} />
+              </>
+            )}
+            {step === 2 && (
+              <>
+                <h2 className="text-[19px] font-extrabold">{t('listing.priceTitle')}</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] bg-gold-tint p-4 lg:px-5">
+                  <div>
+                    <p className="text-[13px] text-[#5a4a22]">{t('listing.aiHint')}</p>
+                    {suggested ? <Price value={suggested} className="text-[26px] font-extrabold" /> : <p className="text-[14px] text-[#5a4a22]">{t(noEstimate ? 'estimate.unavailable' : 'common.loading')}</p>}
                   </div>
-                ))}
-              </dl>
-              <p className="text-center text-[12px] text-muted">{t('listing.publishedBody')}</p>
-              <FormError message={error} />
-            </>
-          )}
-        </Card>
-        <Button className="mt-5" onClick={next} disabled={busy}>
-          {busy ? t('common.loading') : nextLabels[step]}
-        </Button>
-        {step > 0 && (
-          <Button variant="secondary" className="mt-3 !font-medium" onClick={() => setStep(step - 1)} disabled={busy}>
-            {t('common.back')}
-          </Button>
-        )}
-        <p className="mt-3 text-center text-[11px] text-muted">{t('listing.stepOf', { current: step + 1, total: 4 })}</p>
+                  <button type="button" disabled={!suggested} onClick={() => setPrice(String(suggested))} className="press min-h-[44px] rounded-[12px] bg-ink px-5 text-[14px] font-bold text-white disabled:opacity-40">
+                    {t('listing.useSuggested')}
+                  </button>
+                </div>
+                <Field label={t('listing.price')} dir="ltr" inputMode="numeric" big value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} error={touched && Number(price) < 50 ? required : undefined} />
+              </>
+            )}
+            {step === 3 && (
+              <>
+                <h2 className="text-[19px] font-extrabold">{t('listing.publishTitle')}</h2>
+                <dl>
+                  {summary.map((row) => (
+                    <div key={row.label} className="flex justify-between gap-4 rounded-[8px] px-3 py-3 text-[14px] odd:bg-offwhite">
+                      <dt className="shrink-0 text-[#5f5f5f]">{row.label}</dt>
+                      <dd className="min-w-0 truncate font-bold">{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="text-[13px] text-[#5f5f5f]">{t('listing.reviewNote')}</p>
+                <FormError message={error} />
+              </>
+            )}
+            <div className="flex gap-3 pt-1">
+              {step > 0 && (
+                <Button variant="secondary" className="!w-auto !px-7" onClick={() => setStep(step - 1)} disabled={busy}>
+                  {t('common.back')}
+                </Button>
+              )}
+              <Button className="flex-1" onClick={next} disabled={busy}>
+                {busy ? t('common.loading') : nextLabels[step]}
+              </Button>
+            </div>
+          </Card>
+
+          <Card className="space-y-3.5 p-5 lg:p-6">
+            <h2 className="text-[17px] font-extrabold">{t('listing.preview')}</h2>
+            <div className={cx('mx-auto max-w-[320px] transition-opacity', !code && 'opacity-40')}>
+              <Plate code={code || t('listing.numberPh')} />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <OwnershipBadge ownership="owned" />
+              <CategoryBadge category={category} />
+            </div>
+            {Number(price) > 0 ? <Price value={Number(price)} className="text-[24px] font-extrabold" /> : <p className="text-[14px] text-[#5f5f5f]">{t('listing.previewNoPrice')}</p>}
+            <p className="text-[13px] text-[#5f5f5f]">{t('listing.previewNote')}</p>
+          </Card>
+        </div>
       </Container>
     </main>
   )

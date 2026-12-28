@@ -1,10 +1,10 @@
-import { AlertCircle, History, Loader2, MessageCircleQuestion, MessageSquarePlus, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react'
+import { AlertCircle, History, Loader2, MessageSquarePlus, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Markdown } from '../components/Markdown'
-import { BackButton, cx } from '../components/ui'
+import { BackButton, ConfirmDialog, cx } from '../components/ui'
 import type { AssistantMessage, SavedChat } from '../services/assistant'
 import { askAssistant, deleteSavedChat, getChatHistory, getSavedChat } from '../services/assistant'
 import { useAuth } from '../store/auth'
@@ -49,6 +49,9 @@ export function Assistant() {
   const [chats, setChats] = useState<SavedChat[]>([])
   const [chatsState, setChatsState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [opening, setOpening] = useState<string | null>(null)
+  // The chat the user wants to delete, while we ask "are you sure?"
+  const [toDelete, setToDelete] = useState<SavedChat | null>(null)
+  const [deleting, setDeleting] = useState(false)
   // The history drawer on phones (on big screens the history is always on the side)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const end = useRef<HTMLDivElement>(null)
@@ -146,12 +149,16 @@ export function Assistant() {
   }
 
   async function removeChat(id: string) {
+    setDeleting(true)
     try {
       await deleteSavedChat(id)
       setChats((items) => items.filter((c) => c.id !== id))
       if (id === chatId) startNewChat()
     } catch {
       setChatsState('error')
+    } finally {
+      setDeleting(false)
+      setToDelete(null)
     }
   }
 
@@ -188,13 +195,12 @@ export function Assistant() {
 
       <div className="flex-1 overflow-y-auto px-3 pb-4">
         {!user && (
-          <div className="rounded-[16px] bg-offwhite px-4 py-5 text-center">
-            <History size={22} className="mx-auto text-gold" aria-hidden />
-            <p className="mt-2 text-[13px] leading-relaxed text-muted">{t('assistant.historyGuest')}</p>
+          <div className="px-2 pt-2 text-center">
+            <p className="text-[13px] leading-relaxed text-[#5f5f5f]">{t('assistant.historyGuest')}</p>
             <Link
               to="/login"
               state={{ from: '/assistant' }}
-              className="press mt-3 inline-flex h-9 items-center rounded-full bg-gold px-5 text-[13px] font-semibold text-ink hover:bg-gold-light"
+              className="mt-2 inline-block py-2 text-[14px] font-bold text-[#765b26] underline hover:text-ink"
             >
               {t('auth.signIn')}
             </Link>
@@ -248,7 +254,7 @@ export function Assistant() {
                         {opening === chat.id && <Loader2 size={14} className="shrink-0 animate-spin text-gold" aria-hidden />}
                       </button>
                       <button
-                        onClick={() => removeChat(chat.id)}
+                        onClick={() => setToDelete(chat)}
                         aria-label={t('assistant.deleteChat')}
                         className="press absolute end-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted opacity-100 transition-opacity hover:bg-danger/10 hover:text-danger lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100"
                       >
@@ -265,8 +271,24 @@ export function Assistant() {
   )
 
   return (
-    <main className="flex h-dvh flex-col lg:h-[calc(100dvh-73px)]">
-      <div className="bg-night">
+    <main className="flex h-dvh flex-col lg:h-[calc(100dvh-92px)]">
+      {toDelete && (
+        <ConfirmDialog
+          title={t('assistant.deleteTitle')}
+          body={
+            <>
+              <p dir="auto" className="truncate font-semibold text-ink">{toDelete.title}</p>
+              <p className="mt-1">{t('assistant.deleteBody')}</p>
+            </>
+          }
+          confirmLabel={t('assistant.deleteYes')}
+          busy={deleting}
+          onConfirm={() => removeChat(toDelete.id)}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
+      {/* Phones only: big screens already have the bar at the top */}
+      <div className="bg-night lg:hidden">
         <div className="flex h-[76px] items-center gap-2.5 px-3 lg:px-5">
           <BackButton light fallback="/home" />
           <span className="relative grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-gold/60 bg-gold/15 text-gold">
@@ -284,7 +306,7 @@ export function Assistant() {
           <button
             onClick={() => setDrawerOpen(true)}
             aria-label={t('assistant.history')}
-            className="press grid size-9 place-items-center rounded-full border border-white/20 bg-white/8 text-white hover:bg-white/15 lg:hidden"
+            className="press grid size-9 place-items-center rounded-full border border-white/20 bg-white/8 text-white hover:bg-white/15"
           >
             <History size={16} aria-hidden />
           </button>
@@ -293,7 +315,7 @@ export function Assistant() {
               onClick={startNewChat}
               disabled={busy}
               aria-label={t('assistant.newChat')}
-              className="press animate-pop grid size-9 place-items-center rounded-full border border-white/20 bg-white/8 text-white hover:bg-white/15 disabled:opacity-50 lg:hidden"
+              className="press animate-pop grid size-9 place-items-center rounded-full border border-white/20 bg-white/8 text-white hover:bg-white/15 disabled:opacity-50"
             >
               <MessageSquarePlus size={16} aria-hidden />
             </button>
@@ -301,35 +323,27 @@ export function Assistant() {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1240px] flex-1 lg:gap-5 lg:px-5 lg:pt-3 lg:pb-5">
         {/* History on the side (big screens) */}
-        <aside className="hidden w-[280px] shrink-0 border-e border-line bg-white lg:block">{historyList}</aside>
+        <aside className="hidden w-[270px] shrink-0 overflow-hidden rounded-[20px] bg-white shadow-l2 lg:block">{historyList}</aside>
 
         {/* The chat */}
-        <section className="flex min-w-0 flex-1 flex-col">
-          <div className="flex-1 overflow-y-auto">
-            <div className="mx-auto max-w-[720px] px-5 pt-4 pb-4">
+        <section className="flex min-w-0 flex-1 flex-col lg:overflow-hidden lg:rounded-[20px] lg:bg-white lg:shadow-l2">
+          <div className="flex flex-1 flex-col overflow-y-auto">
+            {/* my-auto puts the welcome text in the middle */}
+            <div className={cx('mx-auto w-full max-w-[720px] px-5 py-5', messages.length === 0 && 'my-auto')}>
               {messages.length === 0 && (
-                <div className="pt-6 text-center">
-                  <div className="animate-pop relative mx-auto grid size-20 place-items-center">
-                    <span aria-hidden className="animate-pulse-ring absolute inset-0 rounded-full bg-gold/20" />
-                    <span className="animate-float relative grid size-16 place-items-center rounded-full bg-gradient-to-br from-gold-light to-gold text-ink shadow-l3">
-                      <Sparkles size={30} strokeWidth={2} aria-hidden />
-                    </span>
-                  </div>
-                  <h2 className="animate-rise mt-4 text-[20px] font-bold [animation-delay:100ms]">{t('assistant.welcome')}</h2>
-                  <p className="animate-rise mx-auto mt-1 max-w-[420px] text-[13px] text-muted [animation-delay:160ms]">{t('assistant.welcomeBody')}</p>
-                  <div className="stagger mt-6 grid gap-2.5 [animation-delay:200ms] sm:grid-cols-2">
+                <div className="text-center">
+                  <h1 className="animate-rise text-[24px] font-extrabold lg:text-[30px]">{t('assistant.welcome')}</h1>
+                  <p className="animate-rise mx-auto mt-2 max-w-[560px] text-[14px] leading-relaxed text-[#5f5f5f] lg:text-[15px]">{t('assistant.welcomeBody')}</p>
+                  <div className="stagger mt-7 grid gap-3 sm:grid-cols-2">
                     {suggestions.map((s) => (
                       <button
                         key={s}
                         onClick={() => send(s)}
-                        className="lift group flex items-center gap-3 rounded-[16px] border border-line bg-white px-4 py-3 text-start text-[14px] hover:border-gold"
+                        className="press min-h-[56px] rounded-[14px] border border-line bg-white px-5 py-3 text-start text-[14px] font-semibold hover:border-gold hover:bg-gold-tint/40"
                       >
-                        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gold-tint text-[#8a6d33] transition-colors group-hover:bg-gold group-hover:text-ink">
-                          <MessageCircleQuestion size={16} aria-hidden />
-                        </span>
-                        <span className="flex-1">{s}</span>
+                        {s}
                       </button>
                     ))}
                   </div>
@@ -350,7 +364,7 @@ export function Assistant() {
                         'animate-pop max-w-[85%] px-4 py-3 text-[15px] leading-[1.8]',
                         m.role === 'user'
                           ? 'origin-bottom rounded-[20px] rounded-ee-[6px] bg-gradient-to-br from-gold-light to-gold text-ink shadow-l2'
-                          : 'origin-bottom rounded-[20px] rounded-es-[6px] bg-white shadow-l1',
+                          : 'origin-bottom rounded-[20px] rounded-es-[6px] bg-white shadow-l1 lg:bg-offwhite lg:shadow-none',
                       )}
                     >
                       {m.role === 'user' ? m.text : <Markdown text={m.text} />}
@@ -363,7 +377,7 @@ export function Assistant() {
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-gold/15 text-gold">
                       <Sparkles size={14} aria-hidden />
                     </span>
-                    <div className="flex gap-1.5 rounded-[20px] rounded-es-[6px] bg-white px-4 py-4 shadow-l1">
+                    <div className="flex gap-1.5 rounded-[20px] rounded-es-[6px] bg-white px-4 py-4 shadow-l1 lg:bg-offwhite lg:shadow-none">
                       {[0, 1, 2].map((d) => (
                         <span key={d} className="size-2 animate-bounce rounded-full bg-gold" style={{ animationDelay: `${d * 150}ms` }} />
                       ))}
@@ -390,7 +404,8 @@ export function Assistant() {
                   maxLength={MAX_QUESTION}
                   placeholder={t('assistant.placeholder')}
                   aria-label={t('assistant.placeholder')}
-                  dir="auto"
+                  // "auto" follows what the user types. While it is empty, the example text follows the page.
+                  dir={text ? 'auto' : undefined}
                   className="h-[48px] min-w-0 flex-1 rounded-full border border-line bg-offwhite px-5 text-[15px] outline-none transition-all duration-300 placeholder:text-muted focus:border-gold focus:bg-white focus:shadow-[0_0_0_4px_rgb(200_169_107/0.15)]"
                 />
                 <button
@@ -413,7 +428,7 @@ export function Assistant() {
                   {t('assistant.charsLeft', { count: MAX_QUESTION - text.length, max: MAX_QUESTION })}
                 </p>
               )}
-              <p className="mt-2 text-center text-[10px] text-muted">{t('assistant.disclaimer')}</p>
+              <p className="mt-2 text-center text-[12px] text-[#5f5f5f]">{t('assistant.disclaimer')}</p>
             </div>
           </form>
         </section>

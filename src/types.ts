@@ -81,6 +81,8 @@ export interface PlateQuery {
   category?: Category
   verifiedOnly?: boolean
   maxPrice?: number
+  /** how many digits after the dash, at most */
+  maxDigits?: number
   sort?: SortKey
   limit?: number
   ownership?: 'owned' | 'dvld'
@@ -131,12 +133,6 @@ export interface EstimateInput {
   sequential: boolean
   repeated: boolean
   short: boolean
-  specialLetters: boolean
-}
-
-export interface EstimateFactor {
-  key: 'sequential' | 'repeated' | 'short' | 'specialLetters' | 'category' | 'base'
-  amount: number
 }
 
 export interface EstimateResult {
@@ -144,12 +140,6 @@ export interface EstimateResult {
   low: number
   high: number
   suggested: number
-  /** rules only (model answers: null) */
-  confidence: number | null
-  demand: number | null
-  factors: EstimateFactor[]
-  /** 'model' = Numrati's trained price model, 'rules' = simple rules (model not available) */
-  source?: 'model' | 'rules'
   /** Why the model gave this price, e.g. "all digits the same", "5 digits" */
   reasons?: string[]
   /** model only: how much real data backs the price */
@@ -196,6 +186,8 @@ export interface AdminDashboardData {
   soldListings: number
   openReports: number
   newReports: number
+  /** payments with a new ownership document to check */
+  pendingPayments: number
   recentActivity: AdminActivity[]
 }
 
@@ -226,8 +218,6 @@ export interface AdminListing {
   sellerVerified: boolean
   ownerName: string
   ownerNationalId: string
-  riskScore: number
-  riskFlags: string[]
   openReports: number
   ownershipDocUrl: string | null
 }

@@ -7,7 +7,7 @@ React + TypeScript + Vite + Tailwind CSS. The site is bilingual (Arabic RTL and 
 
 ## Run it
 
-Double-click **`Start Numrati.command`**. It starts the API and the website together and opens http://localhost:5173.
+Double-click **`Start Numrati.command`**. It starts the price model, the API and the website together and opens http://localhost:5173.
 
 Or by hand, in two terminals:
 
@@ -67,7 +67,7 @@ flowchart LR
 - **Selling**: a 4-step listing wizard with an AI-suggested price and an ownership document upload. Listings wait for admin approval.
 - **Buying**: favorites, chat with the seller, purchase requests that the seller can accept or decline.
 - **Notifications** for messages, requests, price changes, approvals and rejections.
-- **Price estimator**: rule-based valuation (the trained model can replace it later without changing the API).
+- **Price estimator**: the trained price model (a separate Python API).
 - **Seller analytics**: views, interested buyers and requests over 7 days to 1 year.
 - **Fraud protection**: every listing gets a risk score (price vs. market, account age, past rejections), shown to admins first.
 - **Admin panel**: dashboard, ID verification queue, listing review, reports, bans and an audit log of every admin action.

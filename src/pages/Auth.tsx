@@ -1,4 +1,4 @@
-import { ArrowRight, CircleAlert, CreditCard, IdCard, MessageSquareText, PlusCircle, ScanFace, ShieldCheck, ShoppingBag, Smartphone, Sparkles, Star, Tag } from 'lucide-react'
+import { ArrowRight, Circle, CircleAlert, CircleCheckBig, CreditCard, IdCard, MessageSquareText, PlusCircle, ScanFace, ShieldCheck, Smartphone, Sparkles, Star, Tag } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -156,11 +156,13 @@ export function Login() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
+  const [emailError, setEmailError] = useState<string>()
   const from = (location.state as { from?: string } | null)?.from
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
+    setEmailError(undefined)
     if (!email || !password) return
     setBusy(true)
     setError(undefined)
@@ -173,11 +175,20 @@ export function Login() {
     }
   }
 
+  // Resetting the password needs only the email, so the password box is not checked here
   const forgot = async () => {
-    setTouched(true)
-    if (!email) return
-    await forgotPassword(email.trim()).catch(() => undefined)
-    setNotice(t('more.forgotSent'))
+    setTouched(false)
+    setError(undefined)
+    setNotice(undefined)
+    if (!email.trim()) return setEmailError(t('auth.required'))
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setEmailError(t('auth.badEmail'))
+    setEmailError(undefined)
+    try {
+      await forgotPassword(email.trim())
+      setNotice(t('more.forgotSent'))
+    } catch (err) {
+      setError(errorText(err))
+    }
   }
 
   return (
@@ -194,7 +205,7 @@ export function Login() {
     >
       <h1 className="text-[24px] font-bold">{t('auth.signIn')}</h1>
       <form onSubmit={submit} className="mt-4 space-y-4" noValidate>
-        <Field label={t('auth.email')} type="email" dir="ltr" placeholder="example@email.com" value={email} onChange={(e) => setEmail(e.target.value)} error={touched && !email ? t('auth.required') : undefined} autoComplete="email" />
+        <Field label={t('auth.email')} type="email" dir="ltr" placeholder="example@email.com" value={email} onChange={(e) => { setEmail(e.target.value); setEmailError(undefined) }} error={emailError ?? (touched && !email ? t('auth.required') : undefined)} autoComplete="email" />
         <Field label={t('auth.password')} type="password" value={password} onChange={(e) => setPassword(e.target.value)} error={touched && !password ? t('auth.required') : undefined} autoComplete="current-password" />
         <p className="text-end">
           <button type="button" onClick={forgot} className="text-[12px] font-semibold text-gold hover:underline">
@@ -222,33 +233,58 @@ export function Login() {
   )
 }
 
+/** The password rules under the box. Each one turns green when the password follows it. */
+function PasswordRules({ rules, showErrors }: { rules: { text: string; ok: boolean }[]; showErrors: boolean }) {
+  return (
+    <ul className="space-y-1.5 px-1">
+      {rules.map((rule) => {
+        const Icon = rule.ok ? CircleCheckBig : Circle
+        return (
+          <li key={rule.text} className={cx('flex items-center gap-2 text-[12px] transition-colors', rule.ok ? 'font-semibold text-[#17683a]' : showErrors ? 'text-danger' : 'text-[#5f5f5f]')}>
+            <Icon size={15} className="shrink-0" aria-hidden />
+            {rule.text}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function Register() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { register } = useAuth()
-  const [role, setRole] = useState<'buyer' | 'seller'>('buyer')
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', confirm: '' })
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
   const missing = (key: keyof typeof form) => (touched && !form[key] ? t('auth.required') : undefined)
-  const mismatch = touched && form.confirm && form.password !== form.confirm ? t('auth.mismatch') : undefined
-  const tooShort = touched && form.password && form.password.length < 8 ? t('auth.passwordShort') : undefined
+
+  // Same rules as the server
+  const nameOk = form.name.trim().length >= 2
+  const phoneOk = /^\+?[0-9]{8,15}$/.test(form.phone.replace(/[^0-9+]/g, ''))
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
+  const rules = [
+    { text: t('auth.ruleLength'), ok: form.password.length >= 8 },
+    { text: t('auth.ruleLetters'), ok: /[A-Za-z]/.test(form.password) && /[0-9]/.test(form.password) },
+    { text: t('auth.ruleMatch'), ok: form.password !== '' && form.password === form.confirm },
+  ]
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    if (!Object.values(form).every(Boolean) || form.password.length < 8 || form.password !== form.confirm) return
+    if (!nameOk || !phoneOk || !emailOk || !rules.every((rule) => rule.ok)) return
     setBusy(true)
     setError(undefined)
     try {
-      const user = await register({ fullName: form.name.trim(), email: form.email.trim(), password: form.password, phone: form.phone, role })
+      const user = await register({ fullName: form.name.trim(), email: form.email.trim(), password: form.password, phone: form.phone })
       // With email confirmation on, the user first types the code we emailed them
       if (user) navigate('/verify-id', { replace: true })
       else navigate('/otp', { state: { email: form.email.trim() } })
     } catch (err) {
-      setError(errorText(err))
+      const message = errorText(err)
+      setError(message.includes('already registered') ? t('auth.emailTaken') : message)
       setBusy(false)
     }
   }
@@ -264,28 +300,12 @@ export function Register() {
     >
       <h1 className="text-[18px] font-bold">{t('auth.details')}</h1>
       <form onSubmit={submit} className="mt-4 space-y-3.5" noValidate>
-        <Field label={t('auth.fullName')} value={form.name} onChange={set('name')} error={missing('name')} autoComplete="name" />
-        <Field label={t('auth.phone')} type="tel" dir="ltr" placeholder="+962 7X XXX XXXX" value={form.phone} onChange={set('phone')} error={missing('phone')} autoComplete="tel" />
-        <Field label={t('auth.email')} type="email" dir="ltr" placeholder="example@email.com" value={form.email} onChange={set('email')} error={missing('email')} autoComplete="email" />
-        <Field label={t('auth.password')} type="password" value={form.password} onChange={set('password')} error={missing('password') ?? tooShort} autoComplete="new-password" />
-        <Field label={t('auth.confirm')} type="password" value={form.confirm} onChange={set('confirm')} error={missing('confirm') ?? mismatch} autoComplete="new-password" />
-        <div className="grid grid-cols-2 gap-3">
-          {(['buyer', 'seller'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={role === value}
-              onClick={() => setRole(value)}
-              className={cx(
-                'press inline-flex h-12 items-center justify-center gap-2 rounded-[14px] text-[13px] font-bold',
-                role === value ? 'bg-gold text-ink shadow-[0_6px_16px_rgb(200_169_107/0.35)]' : 'border border-line bg-offwhite text-muted hover:border-gold',
-              )}
-            >
-              {value === 'buyer' ? <ShoppingBag key={role} size={17} className={cx(role === value && 'animate-pop')} aria-hidden /> : <Tag key={role} size={17} className={cx(role === value && 'animate-pop')} aria-hidden />}
-              {t(`auth.${value}`)}
-            </button>
-          ))}
-        </div>
+        <Field label={t('auth.fullName')} placeholder={t('auth.namePh')} value={form.name} onChange={set('name')} error={missing('name') ?? (touched && !nameOk ? t('auth.badName') : undefined)} maxLength={80} autoComplete="name" />
+        <Field label={t('auth.phone')} type="tel" dir="ltr" placeholder="+962 7X XXX XXXX" value={form.phone} onChange={set('phone')} error={missing('phone') ?? (touched && !phoneOk ? t('auth.badPhone') : undefined)} autoComplete="tel" />
+        <Field label={t('auth.email')} type="email" dir="ltr" placeholder="example@email.com" value={form.email} onChange={set('email')} error={missing('email') ?? (touched && !emailOk ? t('auth.badEmail') : undefined)} autoComplete="email" />
+        <Field label={t('auth.password')} type="password" value={form.password} onChange={set('password')} error={missing('password')} maxLength={72} autoComplete="new-password" />
+        <Field label={t('auth.confirm')} type="password" value={form.confirm} onChange={set('confirm')} error={missing('confirm')} maxLength={72} autoComplete="new-password" />
+        <PasswordRules rules={rules} showErrors={touched} />
         <FormError message={error} />
         <Button type="submit" disabled={busy}>
           {busy ? t('common.loading') : t('auth.create')}
@@ -391,7 +411,7 @@ export function Otp() {
             onKeyDown={(e) => {
               if (e.key === 'Backspace' && !digit) refs.current[i - 1]?.focus()
             }}
-            className={cx('h-14 min-w-0 rounded-[14px] border-2 text-center text-[20px] font-bold outline-none focus:border-gold', digit ? 'border-gold bg-gold-tint' : 'border-line/60 bg-offwhite')}
+            className={cx('h-14 min-w-0 rounded-[14px] border-2 text-center text-[20px] font-bold outline-none transition focus:border-gold focus:shadow-[0_0_0_4px_rgb(200_169_107/0.15)]', digit ? 'border-gold bg-gold-tint' : 'border-line/60 bg-offwhite')}
           />
         ))}
       </div>

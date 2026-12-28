@@ -17,43 +17,43 @@ const tabs: { to: string; icon: LucideIcon; key: string }[] = [
 // Matches the design: only these screens carry the bottom tab bar on phones.
 const withBottomNav = ['/home', '/search', '/favorites', '/profile']
 
+/** A rounded grey bar that floats over the page and stays at the top while scrolling */
 function TopNav() {
   const { t } = useTranslation()
   const { stats } = useAuth()
   return (
-    <header className="sticky top-0 z-30 hidden border-b border-white/5 bg-night/90 backdrop-blur-xl lg:block">
-      <div className="mx-auto flex h-[72px] max-w-[1120px] items-center gap-8 px-5">
-        <Link to="/home" className="press group flex items-center gap-2.5 text-white">
+    <header className="pointer-events-none sticky top-0 z-30 hidden px-5 pt-4 pb-2 lg:block">
+      <div className="pointer-events-auto mx-auto grid h-[68px] max-w-[1200px] grid-cols-[1fr_auto_1fr] items-center gap-4 rounded-full bg-[#262626] ps-7 pe-3 shadow-[0_6px_24px_rgb(0_0_0/0.18)]">
+        <Link to="/home" className="press group flex items-center gap-2.5 justify-self-start text-white">
           <LogoMark className="h-9 transition duration-500 group-hover:rotate-[-8deg] group-hover:scale-110" />
           <span className="text-[20px] font-bold">{t('brand')}</span>
         </Link>
-        <nav className="flex flex-1 items-center gap-1">
+        <nav className="flex items-center gap-1 xl:gap-3">
           {tabs.map((tab) => (
             <NavLink
               key={tab.to}
               to={tab.to}
               className={({ isActive }) =>
                 cx(
-                  'press relative flex items-center gap-2 rounded-[10px] px-3.5 py-2 text-[14px]',
-                  isActive ? 'bg-gold/15 font-bold text-gold' : 'text-white/70 hover:bg-white/5 hover:text-white',
+                  'grid h-11 place-items-center rounded-full px-3.5 text-[15px] whitespace-nowrap transition-colors xl:px-5',
+                  isActive ? 'bg-white font-bold text-ink' : 'text-white hover:bg-white/10',
                 )
               }
             >
-              <tab.icon size={16} strokeWidth={2.2} aria-hidden />
               {t(`nav.${tab.key}`)}
             </NavLink>
           ))}
         </nav>
-        <div className="flex items-center gap-2">
-          <Link to="/chats" aria-label={t('nav.chats')} className="press group grid size-10 place-items-center rounded-[12px] bg-white/8 text-white hover:bg-white/15">
-            <MessageCircle size={18} className="transition group-hover:scale-110" aria-hidden />
+        <div className="flex items-center gap-0.5 justify-self-end xl:gap-2">
+          <Link to="/chats" aria-label={t('nav.chats')} className="press grid size-11 place-items-center rounded-full text-white hover:bg-white/10">
+            <MessageCircle size={20} aria-hidden />
           </Link>
-          <Link to="/notifications" aria-label={t('nav.notifications')} className="press group relative grid size-10 place-items-center rounded-[12px] bg-white/8 text-white hover:bg-white/15">
-            <Bell size={18} className="group-hover:animate-wiggle" aria-hidden />
-            {Boolean(stats?.unreadNotifications) && <span className="absolute end-2 top-2 size-2 rounded-full bg-danger ring-2 ring-night" />}
+          <Link to="/notifications" aria-label={t('nav.notifications')} className="press relative grid size-11 place-items-center rounded-full text-white hover:bg-white/10">
+            <Bell size={20} aria-hidden />
+            {Boolean(stats?.unreadNotifications) && <span className="absolute top-[11px] right-[12px] size-2.5 rounded-full bg-danger ring-2 ring-[#262626]" />}
           </Link>
-          <LanguageToggle />
-          <Button to="/seller/new" className="!min-h-10 !w-auto !text-[13px]">
+          <LanguageToggle className="!h-11 !rounded-full !border-0 !bg-transparent !text-[14px] hover:!bg-white/10" />
+          <Button to="/seller/new" className="ms-2 !min-h-[46px] !w-auto !rounded-full !px-6 !text-[14px] whitespace-nowrap">
             <Plus size={16} strokeWidth={2.6} aria-hidden /> {t('nav.sell')}
           </Button>
         </div>
@@ -110,8 +110,8 @@ function BottomNav() {
 export function AppLayout() {
   const { pathname } = useLocation()
   const showBottom = withBottomNav.includes(pathname)
-  // Sanadak fills the whole screen, so it gets no extra space at the bottom
-  const fullScreen = pathname === '/assistant'
+  // Sanadak and an open chat fill the whole screen, so they get no extra space at the bottom
+  const fullScreen = pathname === '/assistant' || pathname.startsWith('/chats/')
   return (
     <div className={cx('min-h-dvh bg-offwhite', !fullScreen && 'lg:pb-10', showBottom && 'pb-[92px]')}>
       <TopNav />

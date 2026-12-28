@@ -1,20 +1,17 @@
-import { BadgeCheck, CalendarClock, CircleCheckBig, Home, Landmark, Loader2, Lock, MessageCircle, ShieldCheck } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, CalendarClock, CircleCheckBig, Home, Landmark, Loader2, Lock, MessageCircle, ShieldCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams, Navigate } from 'react-router-dom'
 import { HeartButton } from '../components/PlateCards'
 import { Plate as PlateArt } from '../components/Plate'
-import { BackButton, Avatar, Button, Card, Container, OwnershipBadge, Price, SkeletonCards } from '../components/ui'
-import { errorText, formatNumber, useAsync, useCountUp, useTilt } from '../lib/hooks'
+import { Avatar, Button, Card, Container, Price, SkeletonCards } from '../components/ui'
+import { errorText, formatNumber, useAsync } from '../lib/hooks'
+import { plateLink } from '../lib/plate'
 import { getPlate, getPlateReservation, requestPurchase, startConversation } from '../services/api'
 import { useAuth } from '../store/auth'
 import type { Plate } from '../types'
 import { FormError } from './Auth'
 import { ErrorState } from './ErrorPage'
-
-function CountUp({ to }: { to: number }) {
-  return <>{formatNumber(useCountUp(to))}</>
-}
 
 /** DVLD plates have no seller: this explains how to buy the number directly at DVLD */
 function DvldBuyBox({ plate }: { plate: Plate }) {
@@ -56,7 +53,6 @@ export function PlateDetails() {
 }
 
 function PlateDetailsContent() {
-  const tilt = useTilt(9)
   const { id = '' } = useParams()
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -65,7 +61,12 @@ function PlateDetailsContent() {
   const [actionError, setActionError] = useState<string>()
   const { data, loading, error, retry } = useAsync(() => getPlate(id), [id, user?.id])
   // Is someone already paying for this plate through Numrati? (only checked for signed-in users)
-  const { data: reservation } = useAsync(async () => (user ? getPlateReservation(id) : null), [id, user?.id])
+  const { data: reservation } = useAsync(async () => (user && data ? getPlateReservation(data.plate.id) : null), [data?.plate.id, user?.id])
+
+  // Links from chats and notifications use the id: show the plate number in the address bar instead
+  useEffect(() => {
+    if (data) window.history.replaceState(window.history.state, '', plateLink(data.plate))
+  }, [data])
 
   if (error) return <ErrorState onRetry={retry} />
   if (loading) return <PlateSkeleton />
@@ -81,23 +82,12 @@ function PlateDetailsContent() {
 
   const { plate, seller, isOwner } = data
   const dvld = plate.ownership === 'dvld'
-  const here = `/plates/${plate.id}`
-  const stats = [
-    { value: <CountUp to={plate.price} />, label: `${t('details.price')} JD` },
-    { value: <CountUp to={plate.views} />, label: t('details.views') },
-    { value: <CountUp to={plate.interested} />, label: t('details.interested') },
-    dvld
-      ? { value: <Landmark size={18} className="mx-auto animate-pop" aria-hidden />, label: t('ownership.official') }
-      : { value: plate.verified ? <BadgeCheck size={18} className="mx-auto animate-pop" aria-hidden /> : '–', label: plate.verified ? t('details.verified') : t('details.unverified') },
-  ]
-  const rows = [
-    { label: t('details.number'), value: <span dir="ltr">{plate.code.replace('-', ' - ')}</span> },
-    { label: t('ownership.type'), value: <OwnershipBadge ownership={plate.ownership} /> },
+  const isAdmin = user?.role === 'admin' // admins only look: no buying, saving or messages
+  const here = plateLink(plate)
+  const facts = [
     { label: t('details.category'), value: t(`category.${plate.category}`) },
+    { label: t('ownership.type'), value: t(`ownership.${plate.ownership}`) },
     { label: t('details.governorate'), value: t(`governorate.${plate.governorate}`) },
-    { label: dvld ? t('ownership.officialPrice') : t('details.price'), value: <Price value={plate.price} className="text-gold" /> },
-    // For DVLD plates the price already is the official value
-    ...(plate.marketValue && !dvld ? [{ label: t('details.market'), value: <span dir="ltr">~{formatNumber(plate.marketValue)} JD</span> }] : []),
   ]
 
   // Guests sign in first and come back to this plate
@@ -138,139 +128,144 @@ function PlateDetailsContent() {
     if (needUser()) return
     if (reservation?.mine && reservation.escrowId) return navigate(`/escrow/${reservation.escrowId}`)
     if (user!.verificationStatus !== 'verified') return setActionError(t('more.needVerify'))
-    navigate(`/plates/${plate.id}/buy`)
+    navigate(`${here}/buy`)
   }
   const reservedByOther = Boolean(reservation?.reserved && !reservation.mine)
+  const outline = '!w-auto flex-1 basis-[200px] !border-white !bg-transparent'
+  const heart = <HeartButton id={plate.id} size={22} className="!size-[54px] shrink-0 !rounded-[14px] border-[1.5px] border-white !text-white hover:!bg-white/10" />
+
   const actions = dvld ? (
     // No seller to message or send a request to: the plate is bought at DVLD
-    <div className="flex gap-3">
-      <Button variant="secondary" className="flex-1 lg:hidden" onClick={() => document.getElementById('dvld-buy')?.scrollIntoView({ behavior: 'smooth' })}>
+    <>
+      <Button className="!w-auto flex-1 basis-[200px]" onClick={() => document.getElementById('dvld-buy')?.scrollIntoView({ behavior: 'smooth' })}>
         <Landmark size={18} aria-hidden /> {t('ownership.howShort')}
       </Button>
-      <span className="grid h-[52px] w-[72px] shrink-0 place-items-center rounded-[14px] border border-line bg-offwhite lg:w-full">
-        <HeartButton id={plate.id} size={22} />
-      </span>
-    </div>
+      {heart}
+    </>
   ) : isOwner ? (
-    <Button variant="secondary" to="/seller">
+    <Button variant="ghostDark" to="/seller" className={outline}>
       {t('more.yourListing')} · {t(`listingStatus.${plate.status}`)}
     </Button>
+  ) : unavailable ? (
+    <>
+      <span className="grid min-h-[54px] flex-1 basis-[200px] place-items-center rounded-[14px] bg-white/12 px-4 text-[15px] font-bold text-white/80">{t(`listingStatus.${plate.status}`)}</span>
+      {heart}
+    </>
   ) : (
-    <div className="space-y-2">
-      {!unavailable && (
-        <Button variant="success" onClick={buySafely} disabled={reservedByOther}>
-          <Lock size={18} aria-hidden />
-          {reservedByOther ? t('escrow.reserved') : reservation?.mine ? t('escrow.viewOrder') : t('escrow.buySafely')}
-        </Button>
-      )}
-      <div className="flex gap-3">
-        <Button variant={unavailable ? 'primary' : 'secondary'} onClick={purchase} disabled={sending || unavailable || Boolean(data.pendingRequestId)} className="flex-1">
+    <>
+      <Button className="!w-auto flex-1 basis-[200px]" onClick={buySafely} disabled={reservedByOther}>
+        <Lock size={18} aria-hidden />
+        {reservedByOther ? t('escrow.reserved') : reservation?.mine ? t('escrow.viewOrder') : t('escrow.buySafely')}
+      </Button>
+      <div className="flex flex-1 basis-[260px] gap-2.5">
+        <Button variant="ghostDark" onClick={purchase} disabled={sending || Boolean(data.pendingRequestId)} className="!w-auto flex-1 !border-white !bg-transparent disabled:!border-white/30 disabled:!text-white/60">
           {sending && <Loader2 size={18} className="animate-spin" aria-hidden />}
-          {plate.sold ? t('details.sold') : data.pendingRequestId ? t('more.requestSent') : sending ? t('common.loading') : t('details.request')}
+          {data.pendingRequestId ? t('more.requestSent') : sending ? t('common.loading') : t('details.request')}
         </Button>
-        <span className="grid h-[52px] w-[72px] shrink-0 place-items-center rounded-[14px] border border-line bg-offwhite">
-          <HeartButton id={plate.id} size={22} />
-        </span>
+        {heart}
       </div>
-      {actionError && (
-        <div className="space-y-2">
-          <FormError message={actionError} />
-          {actionError === t('more.needVerify') && (
-            <Button variant="secondary" to="/verify-id" className="!min-h-10 !text-[13px]">
-              <ShieldCheck size={16} aria-hidden /> {t('more.verifyNow')}
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
+    </>
   )
 
   return (
-    <main className="pb-28 lg:pb-0">
-      <div className="bg-gradient-to-b from-night to-[#1a1405] pb-10">
-        <Container className="!px-3 lg:!px-5">
-          <div className="grid h-[84px] grid-cols-[40px_1fr_40px] items-center">
-            <BackButton light fallback="/search" />
-            <h1 className="text-center text-[18px] font-bold text-white">{t('details.title')}</h1>
-            {!isOwner && <HeartButton id={plate.id} size={24} className="justify-self-center !text-gold hover:!bg-white/10" />}
+    <main className="pb-10">
+      <section className="dark-top bg-night text-white">
+        <Container className="flex flex-col items-center gap-6 pt-3.5 pb-12">
+          <Link to={isAdmin ? '/admin/reports' : '/search'} className="inline-flex min-h-[44px] items-center gap-2 self-start text-[14px] font-bold hover:text-gold">
+            <ArrowLeft size={18} className="rtl:-scale-x-100" aria-hidden /> {t(isAdmin ? 'admin.reports' : 'details.backToPlates')}
+          </Link>
+          <h1 className="sr-only">
+            {t('details.title')} {plate.code}
+          </h1>
+          <div className="animate-rise w-full max-w-[640px] rounded-[20px] bg-gold p-1.5 lg:rounded-[28px] lg:p-[9px]">
+            <PlateArt code={plate.code} />
           </div>
-          {/* Soft gold halo behind the plate + pointer tilt */}
-          <div className="animate-pop relative mx-auto w-fit">
-            <div aria-hidden className="absolute inset-[-30px] rounded-full bg-gold/20 blur-3xl" />
-            <div {...tilt} className="tilt relative">
-              <div className="shine grid h-[140px] w-[240px] place-items-center rounded-[20px] border-[2.5px] border-gold/60 bg-white p-5 shadow-l4 lg:h-[220px] lg:w-[400px]">
-                <PlateArt code={plate.code} />
-              </div>
+          <div className="text-center">
+            {dvld && <p className="text-[14px] text-[#cfcfcf]">{t('ownership.officialPrice')}</p>}
+            <Price value={plate.price} className="text-[38px] leading-tight font-extrabold lg:text-[48px]" />
+            <p className="mt-1 flex flex-wrap justify-center gap-x-4 text-[14px] text-[#cfcfcf]">
+              {/* For DVLD plates the price already is the official value */}
+              {plate.marketValue && !dvld && (
+                <span>
+                  {t('details.market')}: <span dir="ltr">~{formatNumber(plate.marketValue)} JD</span>
+                </span>
+              )}
+              <span>
+                {formatNumber(plate.views)} {t('details.views')}
+              </span>
+            </p>
+          </div>
+          {!isAdmin && <div className="flex w-full max-w-[640px] flex-wrap gap-2.5">{actions}</div>}
+          {actionError && (
+            <div className="w-full max-w-[640px] space-y-2 rounded-[16px] bg-white p-3 text-ink">
+              <FormError message={actionError} />
+              {actionError === t('more.needVerify') && (
+                <Button variant="secondary" to="/verify-id" className="!min-h-11 !text-[13px]">
+                  <ShieldCheck size={16} aria-hidden /> {t('more.verifyNow')}
+                </Button>
+              )}
             </div>
-          </div>
-          <dl className="stagger mx-2 mt-6 grid grid-cols-4 rounded-[16px] border border-white/10 bg-white/8 py-2.5 backdrop-blur lg:mx-auto lg:max-w-[560px]">
-            {stats.map((s) => (
-              <div key={s.label} className="border-white/15 text-center not-last:border-e">
-                <dd dir="ltr" className="text-[16px] font-bold text-gold tabular-nums">
-                  {s.value}
-                </dd>
-                <dt className="text-[11px] text-white/55">{s.label}</dt>
-              </div>
-            ))}
-          </dl>
+          )}
+          {!isAdmin && !dvld && !isOwner && !unavailable && <p className="text-center text-[14px] text-[#cfcfcf]">{t('details.moneyHeld')}</p>}
         </Container>
-      </div>
+      </section>
 
-      <Container className="stagger -mt-5 grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
-        <Card className="overflow-hidden">
-          <h2 className="p-5 text-[17px] font-bold">{t('details.title')}</h2>
-          <dl>
-            {rows.map((row) => (
-              <div key={row.label} className="flex items-center justify-between px-5 py-3 text-[13px] transition-colors odd:bg-offwhite hover:bg-gold-tint/50">
-                <dt className="text-muted">{row.label}</dt>
-                <dd className="font-bold">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </Card>
-        <div className="space-y-4">
-          {dvld ? (
-            <Card className="flex items-center gap-3.5 p-4">
-              <span className="grid size-[52px] shrink-0 place-items-center rounded-full border-[1.5px] border-sky-500/40 bg-sky-500/10 text-sky-700">
+      <Container className="space-y-7 pt-7">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-center">
+          <Card className="flex items-center gap-3.5 px-[18px] py-4">
+            {dvld ? (
+              <span className="grid size-[50px] shrink-0 place-items-center rounded-full bg-sky-500/10 text-sky-700">
                 <Landmark size={24} aria-hidden />
               </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-bold">{seller.name}</p>
-                <p className="text-[12px] text-muted">{t('ownership.dvldSeller')}</p>
-              </div>
-            </Card>
-          ) : (
-          <Card className="flex items-center gap-3.5 p-4">
-            <Avatar letter={seller.name.charAt(0)} size={52} />
+            ) : (
+              <Avatar letter={seller.name.charAt(0)} size={50} />
+            )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-bold">{seller.name}</p>
-              {seller.verified && (
-                <p className="inline-flex items-center gap-1 text-[12px] text-success">
-                  <BadgeCheck size={14} aria-hidden /> {t('common.verifiedSeller')}
+              <p className="truncate text-[16px] font-extrabold">{seller.name}</p>
+              {dvld ? (
+                <p className="text-[13px] text-[#5f5f5f]">{t('ownership.dvldSeller')}</p>
+              ) : (
+                <p className="text-[13px] text-[#5f5f5f]">
+                  {seller.verified && <span className="font-semibold text-[#1b7a3d]">{t('common.verifiedSeller')} · </span>}
+                  {t('details.sales', { count: seller.sales })}
                 </p>
               )}
-              <p className="text-[11px] text-muted">{t('details.sales', { count: seller.sales })}</p>
             </div>
-            {!isOwner && !unavailable && (
-              <button onClick={message} className="press inline-flex items-center gap-1.5 rounded-[12px] bg-gold-tint px-3.5 py-3 text-[12px] font-bold text-[#8a6d33] hover:bg-gold hover:text-ink">
-                <MessageCircle size={15} aria-hidden /> {t('details.message')}
+            {!isAdmin && !dvld && !isOwner && (!unavailable || data.conversationId) && (
+              <button
+                onClick={() => (data.conversationId ? navigate(`/chats/${data.conversationId}`) : message())}
+                className="press min-h-[44px] shrink-0 rounded-[12px] bg-gold-tint px-5 text-[14px] font-bold text-[#765b26] hover:bg-gold hover:text-ink"
+              >
+                {t('details.message')}
               </button>
             )}
-            {data.conversationId && unavailable && (
-              <Link to={`/chats/${data.conversationId}`} className="press inline-flex items-center gap-1.5 rounded-[12px] bg-gold-tint px-3.5 py-3 text-[12px] font-bold text-[#8a6d33]">
-                <MessageCircle size={15} aria-hidden /> {t('details.message')}
-              </Link>
-            )}
           </Card>
-          )}
-          {dvld && <DvldBuyBox plate={plate} />}
-          <div className="hidden lg:block">{actions}</div>
+          <dl className="grid grid-cols-3 gap-3">
+            {facts.map((fact) => (
+              <div key={fact.label} className="rounded-[16px] bg-white px-3.5 py-4 lg:px-[18px]">
+                <dt className="text-[13px] text-[#666666]">{fact.label}</dt>
+                <dd className="mt-1 text-[15px] font-extrabold lg:text-[17px]">{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-      </Container>
 
-      <div className="animate-slide-up fixed inset-x-0 bottom-0 z-20 border-t border-line/70 bg-white/90 px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur-xl [animation-delay:250ms] lg:hidden">
-        {actions}
-      </div>
+        {dvld && <DvldBuyBox plate={plate} />}
+
+        {data.similar.length > 0 && (
+          <section>
+            <h2 className="mb-3.5 text-[21px] font-extrabold">{t('estimate.similar')}</h2>
+            <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4 lg:gap-4">
+              {data.similar.map((p) => (
+                <Link key={p.id} to={plateLink(p)} className="lift flex flex-col gap-3 rounded-[18px] border border-transparent bg-white p-3.5 shadow-l2 hover:border-gold/40">
+                  <PlateArt code={p.code} />
+                  <Price value={p.price} className="self-start text-[18px] font-extrabold" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+      </Container>
     </main>
   )
 }
@@ -310,7 +305,7 @@ export function Success() {
           </div>
         </div>
         <p className="mt-3 flex items-center gap-1.5 text-[11px] text-muted">
-          <CalendarClock size={14} aria-hidden /> {t('states.awaiting')}
+          <CalendarClock size={14} aria-hidden /> {t(state.listing ? 'listing.awaitingAdmin' : 'states.awaiting')}
         </p>
       </div>
       <div className="relative mt-6 w-full max-w-[350px] space-y-3">

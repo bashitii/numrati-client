@@ -191,9 +191,12 @@ label[for] {
   cursor: pointer;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-gold);
-  outline-offset: 2px;
+/* In the base layer, so fields with their own gold border (outline-none) don't get a second one */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
 }
 
 /* ---------- Interaction helpers ---------- */
@@ -349,4 +352,11 @@ label[for] {
 .plate-gold small {
   font-size: 5cqw;
   color: var(--color-muted);
+}
+
+/* For a black area at the top of a page: on big screens it also fills the space around the floating bar (92px high) */
+@media (width >= 64rem) {
+  .dark-top {
+    box-shadow: 0 -92px 0 0 var(--color-night);
+  }
 }

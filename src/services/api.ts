@@ -7,7 +7,6 @@ import type {
   EscrowTotals,
   ChatMessage,
   Conversation,
-  EstimateInput,
   EstimateResult,
   NotificationItem,
   Plate,
@@ -32,7 +31,7 @@ export type SignedIn = { session: Session; user: User }
 
 export const login = (email: string, password: string) => http.post<SignedIn>('/auth/login', { email, password })
 
-export const register = (input: { fullName: string; email: string; password: string; phone?: string; role: 'buyer' | 'seller' }) =>
+export const register = (input: { fullName: string; email: string; password: string; phone?: string }) =>
   http.post<SignedIn | { needsEmailConfirmation: true; email: string }>('/auth/register', input)
 
 export const verifyEmail = (email: string, code: string) => http.post<SignedIn>('/auth/verify-email', { email, code })
@@ -104,7 +103,6 @@ export function createListing(input: {
   price: number
   ownerName: string
   ownerNationalId: string
-  estimatedValue?: number
   ownershipDoc?: File | null
 }) {
   const form = new FormData()
@@ -150,16 +148,22 @@ export const reportPlate = (plateId: string, reason: ReportReason, details?: str
 export function detectTraits(code: string) {
   const digits = code.replace(/\D/g, '')
   const number = code.split('-')[1]?.replace(/\D/g, '') ?? digits
-  const ascending = number.length > 2 && [...number].every((d, i) => i === 0 || +d === +number[i - 1] + 1)
+  // A sequence goes up (1234) or down (4321). It can be the full number,
+  // or 4 digits inside a longer one (43211 has 4321 in it).
+  const length = Math.min(number.length, 4)
+  const isSequence = length > 2 && [...number].some((_, i) => {
+    const part = number.slice(i, i + length)
+    return part.length === length && ('0123456789'.includes(part) || '9876543210'.includes(part))
+  })
   return {
-    sequential: ascending,
+    sequential: isSequence,
     repeated: number.length > 1 && new Set(number).size <= 2,
     short: number.length > 0 && number.length <= 3,
   }
 }
 
-export const estimatePrice = (input: EstimateInput) => http.post<EstimateResult>('/estimates', { ...input })
-export const saveEstimate = (input: EstimateInput) => http.post('/estimates/saved', { ...input })
+export const estimatePrice = (code: string) => http.post<EstimateResult>('/estimates', { code })
+export const saveEstimate = (code: string) => http.post('/estimates/saved', { code })
 
 // ---------------------------------------------------------------------------
 // Admin
