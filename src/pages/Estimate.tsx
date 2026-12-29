@@ -24,7 +24,8 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { GoldPlate, PlateTile } from '../components/Plate'
 import { Views } from '../components/PlateCards'
-import { BackButton, Badge, Button, Card, Container, cx, Field, PageHeader, Price, SkeletonCards } from '../components/ui'
+import { SimilarLoading } from '../components/Loading'
+import { BackButton, Badge, Button, Card, Container, cx, Field, PageHeader, Price, Skeleton } from '../components/ui'
 import { errorText, formatNumber, useAsync } from '../lib/hooks'
 import { detectTraits, estimatePrice, getPlates, saveEstimate } from '../services/api'
 import { ApiError } from '../services/http'
@@ -297,9 +298,9 @@ export function SimilarPlates() {
             </div>
           </>
         ) : null}
-        <h2 className="mt-4 mb-3 text-[14px] font-bold">{t('estimate.found', { count: list.length })}</h2>
+        {loading ? <Skeleton className="mt-4 mb-3 h-[21px] w-40" /> : <h2 className="mt-4 mb-3 text-[14px] font-bold">{t('estimate.found', { count: list.length })}</h2>}
         {loading ? (
-          <SkeletonCards count={2} />
+          <SimilarLoading />
         ) : (
           <div className="grid gap-3 lg:grid-cols-2">
             {list.map((p) => {

@@ -6,9 +6,10 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { adminButton, adminInput, AdminPage, InfoRows, PickButton, Pill, toneClass } from '../components/AdminLayout'
 import type { PillTone } from '../components/AdminLayout'
+import { ActivityLoading, DvldRowsLoading, ReportsLoading, ReviewLoading } from '../components/Loading'
 import { LogoMark } from '../components/Logo'
 import { Plate } from '../components/Plate'
-import { Avatar, Button, Card, ConfirmDialog, cx, Field, LanguageToggle, Price } from '../components/ui'
+import { Avatar, Button, Card, ConfirmDialog, cx, Field, LanguageToggle, Price, Skeleton } from '../components/ui'
 import { errorText, formatNumber, useAsync, useTimeAgo } from '../lib/hooks'
 import { admin } from '../services/api'
 import { useAuth } from '../store/auth'
@@ -84,9 +85,10 @@ export function AdminDashboard() {
   const todo: { icon: LucideIcon; tone: PillTone; title: string; count: number; hint: string; to: string }[] = [
     { icon: IdCard, tone: 'blue', title: t('admin.todoUsers'), count: data?.pendingVerifications ?? 0, hint: t('admin.waiting'), to: '/admin/users' },
     { icon: Tag, tone: 'yellow', title: t('admin.todoListings'), count: data?.pendingListings ?? 0, hint: t('admin.waiting'), to: '/admin/listings' },
-    { icon: Flag, tone: 'red', title: t('admin.todoReports'), count: data?.openReports ?? 0, hint: t('admin.newReports', { count: data?.newReports ?? 0 }), to: '/admin/reports' },
+    { icon: Flag, tone: 'red', title: t('admin.todoReports'), count: data?.openReports ?? 0, hint: data ? t('admin.newReports', { count: data.newReports }) : t('admin.waiting'), to: '/admin/reports' },
     { icon: Lock, tone: 'green', title: t('admin.todoPayments'), count: data?.pendingPayments ?? 0, hint: t('admin.waiting'), to: '/admin/escrow' },
   ]
+  const waiting = <Skeleton className="h-4 w-14" />
   const describe = (a: AdminActivity) => t(`more.activity.${a.action}`, { target: a.details?.code ?? a.details?.name ?? a.targetId, defaultValue: a.action.replaceAll('_', ' ') })
 
   return (
@@ -98,7 +100,7 @@ export function AdminDashboard() {
               <span className={cx('grid size-[46px] place-items-center rounded-[14px]', toneClass(item.tone))}>
                 <item.icon size={21} aria-hidden />
               </span>
-              <span className="text-[32px] leading-none font-extrabold">{data ? formatNumber(item.count) : '–'}</span>
+              {data ? <span className="text-[32px] leading-none font-extrabold">{formatNumber(item.count)}</span> : <Skeleton className="h-8 w-10" />}
             </div>
             <h2 className="mt-3.5 text-[16px] font-extrabold">{item.title}</h2>
             <p className="mt-1 mb-4 text-[13px] text-[#5f5f5f]">{item.hint}</p>
@@ -111,6 +113,7 @@ export function AdminDashboard() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.7fr_1fr] lg:items-start">
         <Card className="p-5 lg:p-6">
           <h2 className="mb-2 text-[18px] font-extrabold">{t('admin.recent')}</h2>
+          {!data && <ActivityLoading />}
           {data && data.recentActivity.length === 0 && <p className="py-3 text-[14px] text-[#5f5f5f]">{t('admin.noActivity')}</p>}
           <dl>
             {data?.recentActivity.map((a) => (
@@ -125,9 +128,9 @@ export function AdminDashboard() {
           <h2 className="mb-2 text-[18px] font-extrabold">{t('admin.platform')}</h2>
           <InfoRows
             rows={[
-              { label: t('admin.users'), value: formatNumber(data?.users ?? 0) },
-              { label: t('admin.dvldPlates'), value: formatNumber(data?.dvldListings ?? 0) },
-              { label: t('admin.ownedPlates'), value: formatNumber((data?.activeListings ?? 0) - (data?.dvldListings ?? 0)) },
+              { label: t('admin.users'), value: data ? formatNumber(data.users) : waiting },
+              { label: t('admin.dvldPlates'), value: data ? formatNumber(data.dvldListings) : waiting },
+              { label: t('admin.ownedPlates'), value: data ? formatNumber(data.activeListings - data.dvldListings) : waiting },
             ]}
           />
         </Card>
@@ -136,10 +139,10 @@ export function AdminDashboard() {
   )
 }
 
-/** Shown when a queue is empty or still loading */
-function EmptyQueue({ loading }: { loading: boolean }) {
+/** Shown when nothing is waiting for review */
+function EmptyQueue() {
   const { t } = useTranslation()
-  return <Card className="p-12 text-center text-[16px] font-bold">{t(loading ? 'common.loading' : 'admin.allDone')}</Card>
+  return <Card className="p-12 text-center text-[16px] font-bold">{t('admin.allDone')}</Card>
 }
 
 function DocPhoto({ url, label }: { url: string | null; label: string }) {
@@ -200,8 +203,10 @@ export function AdminUsers() {
 
   return (
     <AdminPage title={t('admin.todoUsers')}>
-      {!current ? (
-        <EmptyQueue loading={loading} />
+      {loading ? (
+        <ReviewLoading page="users" />
+      ) : !current ? (
+        <EmptyQueue />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[2.1fr_1fr] lg:items-start">
           <Card key={current.id} className="animate-rise space-y-[18px] p-5 lg:p-6">
@@ -298,7 +303,7 @@ export function AdminListings() {
   if (!plate)
     return (
       <AdminPage title={t('admin.approveListings')}>
-        <EmptyQueue loading={loading} />
+        {loading ? <ReviewLoading page="listings" /> : <EmptyQueue />}
       </AdminPage>
     )
 
@@ -412,7 +417,7 @@ export function AdminReports() {
         <div className="flex flex-wrap gap-2">
           {(['all', 'active', 'closed'] as const).map((key) => (
             <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)} className={cx('press min-h-[44px] rounded-[12px] border px-4 text-[14px] font-semibold', tab === key ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-gold')}>
-              {tabLabels[key]} ({counts[key]})
+              {tabLabels[key]} {data && `(${counts[key]})`}
             </button>
           ))}
         </div>
@@ -421,9 +426,9 @@ export function AdminReports() {
       <FormError message={actionError} />
       <div className="space-y-3.5">
         {!data ? (
-          <EmptyQueue loading />
+          <ReportsLoading />
         ) : visible.length === 0 ? (
-          <EmptyQueue loading={false} />
+          <EmptyQueue />
         ) : (
           visible.map((r) => {
             const style = reportStyle[r.status]
@@ -665,7 +670,7 @@ export function AdminDvld() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.9fr_1fr] lg:items-start">
         <Card className="overflow-hidden">
           <div className="space-y-3.5 p-[18px]">
-            <h2 className="text-[18px] font-extrabold">{t('dvldAdmin.listTitle', { count: list.data?.total ?? 0 })}</h2>
+            {list.data ? <h2 className="text-[18px] font-extrabold">{t('dvldAdmin.listTitle', { count: list.data.total })}</h2> : <Skeleton className="h-[27px] w-44" />}
             <input
               value={search}
               onChange={(e) => {
@@ -680,7 +685,7 @@ export function AdminDvld() {
           {list.error ? (
             <ErrorState onRetry={list.retry} />
           ) : !list.data ? (
-            <p className="p-8 text-center text-[#5f5f5f]">{t('common.loading')}</p>
+            <DvldRowsLoading />
           ) : list.data.items.length === 0 ? (
             <p className="p-8 text-center text-[#5f5f5f]">{t('dvldAdmin.empty')}</p>
           ) : (

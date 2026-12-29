@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ChatListLoading, MessagesLoading, PlateGridLoading, RowsLoading } from '../components/Loading'
 import { HeartButton } from '../components/PlateCards'
 import { Plate as PlateArt } from '../components/Plate'
-import { Avatar, BackButton, Badge, Button, Card, Container, cx, PageHeader, Price, SkeletonCards, CategoryBadge, OwnershipBadge } from '../components/ui'
+import { Avatar, BackButton, Badge, Button, Card, Container, cx, PageHeader, Price, Skeleton, CategoryBadge, OwnershipBadge } from '../components/ui'
 import { errorText, formatNumber, useAsync, useMonthYear, useTimeAgo } from '../lib/hooks'
 import { plateLink } from '../lib/plate'
 import { getConversations, getMessages, getMyFavorites, getNotifications, markConversationRead, markNotificationsRead, sendMessage, startConversation } from '../services/api'
@@ -111,7 +112,7 @@ export function Favorites() {
           {error ? (
             <ErrorState onRetry={retry} />
           ) : loading ? (
-            <SkeletonCards />
+            <PlateGridLoading count={4} page="favorites" className="md:grid-cols-3 lg:grid-cols-4 lg:gap-[18px]" />
           ) : saved.length === 0 ? (
             <div className="py-20 text-center">
               <span className="animate-pop relative mx-auto grid size-24 place-items-center rounded-full bg-danger/8 text-danger/70">
@@ -199,9 +200,7 @@ export function Notifications() {
         {error ? (
           <ErrorState onRetry={retry} />
         ) : loading ? (
-          <Container>
-            <SkeletonCards count={2} />
-          </Container>
+          <RowsLoading />
         ) : data?.items.length === 0 ? (
           <p className="py-20 text-center text-[15px] font-bold text-muted">{t('more.noNotifications')}</p>
         ) : (
@@ -267,9 +266,7 @@ export function Chats() {
         {error ? (
           <ErrorState onRetry={retry} />
         ) : loading ? (
-          <Container>
-            <SkeletonCards count={2} />
-          </Container>
+          <RowsLoading round />
         ) : list.length === 0 ? (
           <p className="py-16 text-center text-[15px] font-bold text-muted">{t('more.noChats')}</p>
         ) : (
@@ -306,6 +303,7 @@ export function ChatConversation() {
   const { data: conversations, error: listError, retry } = useAsync(getConversations, [id])
   const thread = conversations?.find((c) => c.id === id)
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messagesReady, setMessagesReady] = useState(false) // true after the first answer from the server
   const [text, setText] = useState('')
   const [sendError, setSendError] = useState<string>()
   const end = useRef<HTMLDivElement>(null)
@@ -316,10 +314,13 @@ export function ChatConversation() {
     let active = true
     lastId.current = 0
     setMessages([])
+    setMessagesReady(false)
     const load = async () => {
       try {
         const fresh = await getMessages(id, lastId.current || undefined)
-        if (!active || fresh.length === 0) return
+        if (!active) return
+        setMessagesReady(true)
+        if (fresh.length === 0) return
         lastId.current = fresh[fresh.length - 1].id
         setMessages((prev) => [...prev, ...fresh.filter((m) => !prev.some((p) => p.id === m.id))])
         markConversationRead(id).then(refresh).catch(() => undefined)
@@ -376,7 +377,7 @@ export function ChatConversation() {
           <BackButton light fallback="/chats" />
           <Avatar letter={thread?.otherName.charAt(0) ?? ''} size={40} className="border-gold/60 !bg-gold/15" />
           <div>
-            <p className="text-[15px] font-bold text-white">{thread?.otherName}</p>
+            {thread ? <p className="text-[15px] font-bold text-white">{thread.otherName}</p> : <Skeleton dark className="h-4 w-28" />}
             {thread?.otherVerified && (
               <p className="flex items-center gap-1 text-[11px] text-success">
                 <BadgeCheck size={13} aria-hidden /> {t('common.verified')}
@@ -389,6 +390,7 @@ export function ChatConversation() {
         {/* All your chats on the side (big screens) */}
         <aside className="hidden w-[300px] shrink-0 overflow-y-auto rounded-[20px] bg-white p-3 shadow-l2 lg:block">
           <h2 className="px-2 pt-2 pb-3 text-[17px] font-extrabold">{t('chats.title')}</h2>
+          {!conversations && <ChatListLoading />}
           {conversations?.map((c) => (
             <Link key={c.id} to={`/chats/${c.id}`} aria-current={c.id === id ? 'page' : undefined} className={cx('flex items-center gap-3 rounded-[14px] p-2.5', c.id === id ? 'bg-gold-tint' : 'hover:bg-offwhite')}>
               <Avatar letter={c.otherName.charAt(0)} size={42} />
@@ -401,6 +403,12 @@ export function ChatConversation() {
           ))}
         </aside>
         <section className="flex min-w-0 flex-1 flex-col lg:overflow-hidden lg:rounded-[20px] lg:bg-white lg:shadow-l2">
+          {!thread && (
+            <div className="hidden h-[70px] items-center gap-3 border-b border-line px-5 lg:flex">
+              <Skeleton className="size-11 !rounded-full" />
+              <Skeleton className="h-4 w-40" />
+            </div>
+          )}
           {thread && (
             <div className="hidden items-center gap-3 border-b border-line px-5 py-3 lg:flex">
               <Avatar letter={thread.otherName.charAt(0)} size={44} />
@@ -442,6 +450,7 @@ export function ChatConversation() {
                 </div>
               )}
               <div className="mt-4 space-y-3">
+                {!messagesReady && messages.length === 0 && <MessagesLoading />}
                 {messages.map((m) => (
                   <div key={m.id} className={cx('animate-pop flex flex-col', m.mine ? 'items-end' : 'items-start')}>
                     <p

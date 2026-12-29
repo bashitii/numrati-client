@@ -2,9 +2,10 @@ import { ChartColumn, CircleCheckBig, Eye, FileText, HandCoins, ListChecks, Penc
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
+import { ChartLoading, ListingsLoading } from '../components/Loading'
 import { Plate, PlateTile } from '../components/Plate'
 import { Views } from '../components/PlateCards'
-import { Avatar, Badge, Button, Card, Container, cx, Field, PageHeader, Price, SectionHead, SelectField, SkeletonCards, CategoryBadge, OwnershipBadge } from '../components/ui'
+import { Avatar, Badge, Button, Card, Container, cx, Field, PageHeader, Price, SectionHead, SelectField, Skeleton, CategoryBadge, OwnershipBadge } from '../components/ui'
 import { errorText, formatNumber, useAsync } from '../lib/hooks'
 import { createListing, estimatePrice, getAnalytics, getMyListings, markSold, removeListing, updateListing } from '../services/api'
 import { formatPlateCode, PLATE_CODE_PATTERN, plateLink } from '../lib/plate'
@@ -43,13 +44,14 @@ export function SellerDashboard() {
   const [busyId, setBusyId] = useState<string>()
   const [error, setError] = useState<string>()
   const listings = listingsReq.data ?? []
+  const loadingListings = listingsReq.loading && !listingsReq.data
   const live = listings.filter((p) => p.status === 'active')
 
   const stats = [
-    { icon: Tags, tint: 'bg-gold-tint text-[#8a6d33]', value: live.length, label: t('seller.active') },
-    { icon: Eye, tint: 'bg-purple/12 text-purple', value: formatNumber(week.data?.views ?? 0), label: t('seller.weekViews') },
-    { icon: Users, tint: 'bg-success/12 text-success', value: week.data?.interested ?? 0, label: t('seller.buyers') },
-    { icon: HandCoins, tint: 'bg-sky-500/12 text-sky-600', value: listings.reduce((n, p) => n + (p.pendingRequests ?? 0), 0), label: t('seller.requests') },
+    { icon: Tags, tint: 'bg-gold-tint text-[#8a6d33]', value: live.length, loading: loadingListings, label: t('seller.active') },
+    { icon: Eye, tint: 'bg-purple/12 text-purple', value: formatNumber(week.data?.views ?? 0), loading: week.loading, label: t('seller.weekViews') },
+    { icon: Users, tint: 'bg-success/12 text-success', value: week.data?.interested ?? 0, loading: week.loading, label: t('seller.buyers') },
+    { icon: HandCoins, tint: 'bg-sky-500/12 text-sky-600', value: listings.reduce((n, p) => n + (p.pendingRequests ?? 0), 0), loading: loadingListings, label: t('seller.requests') },
   ]
 
   // Runs an action on one listing, then reloads the list
@@ -115,9 +117,13 @@ export function SellerDashboard() {
                 <s.icon size={20} strokeWidth={2.1} aria-hidden />
               </span>
               <div className="min-w-0">
-                <p dir="ltr" className="text-[22px] leading-tight font-extrabold rtl:text-end">
-                  {s.value}
-                </p>
+                {s.loading ? (
+                  <Skeleton className="mb-1 h-6 w-12" />
+                ) : (
+                  <p dir="ltr" className="text-[22px] leading-tight font-extrabold rtl:text-end">
+                    {s.value}
+                  </p>
+                )}
                 <p className="text-[11px] text-muted">{s.label}</p>
               </div>
             </Card>
@@ -132,8 +138,8 @@ export function SellerDashboard() {
           )}
           {listingsReq.error ? (
             <ErrorState onRetry={listingsReq.retry} />
-          ) : listingsReq.loading && !listingsReq.data ? (
-            <SkeletonCards count={2} />
+          ) : loadingListings ? (
+            <ListingsLoading />
           ) : listings.length === 0 ? (
             <Card className="p-8 text-center">
               <p className="text-[15px] font-bold">{t('more.noListings')}</p>
@@ -455,7 +461,7 @@ export function SellerAnalytics() {
             </button>
           ))}
         </div>
-        <Card className={cx('mt-4 p-5 transition-opacity', loading && 'opacity-60')}>
+        <Card className={cx('mt-4 p-5 transition-opacity', loading && Boolean(data) && 'opacity-60')}>
           <div className="flex items-center justify-between">
             <h2 className="text-[15px] font-bold">{t('analytics.views')}</h2>
             {change !== null && (
@@ -465,6 +471,7 @@ export function SellerAnalytics() {
             )}
           </div>
           <div className="mt-4 flex h-[150px] items-end gap-4 lg:h-[220px]">
+            {!data && <ChartLoading />}
             {bars.map((bar) => (
               <div key={bar.last} title={formatNumber(bar.views)} className="flex h-full flex-1 flex-col justify-end">
                 <div style={{ height: `${Math.max(4, (bar.views / maxBar) * 100)}%` }} className="rounded-[8px] bg-gradient-to-b from-[#ecdcbb] to-gold transition-[height] duration-500" />
@@ -483,9 +490,13 @@ export function SellerAnalytics() {
           {totals.map((s) => (
             <Card key={s.label} className="p-3 text-center">
               <span className="mx-auto grid size-9 place-items-center rounded-[12px] bg-gold-tint text-[#8a6d33]"><s.icon size={18} aria-hidden /></span>
-              <p dir="ltr" className="text-[22px] font-extrabold">
-                {s.value}
-              </p>
+              {data ? (
+                <p dir="ltr" className="text-[22px] font-extrabold">
+                  {s.value}
+                </p>
+              ) : (
+                <Skeleton className="mx-auto my-1 h-[25px] w-12" />
+              )}
               <p className="text-[10px] text-muted">{s.label}</p>
             </Card>
           ))}
@@ -511,7 +522,7 @@ export function SellerAnalytics() {
             ))}
           </div>
         ) : (
-          <SkeletonCards count={2} />
+          <ListingsLoading small />
         )}
       </Container>
     </main>

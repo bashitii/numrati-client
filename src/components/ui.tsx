@@ -352,26 +352,17 @@ export function Avatar({ letter, size = 56, className }: { letter: string; size?
   )
 }
 
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cx('animate-shimmer rounded-[8px] bg-[linear-gradient(90deg,#ececec_25%,#f6f6f6_50%,#ececec_75%)] bg-[length:200%_100%]', className)} />
-}
-
-export function SkeletonCards({ count = 3 }: { count?: number }) {
-  const { t } = useTranslation()
+/** A grey shape for something that is still loading. "dark" is for the black areas. */
+export function Skeleton({ className, dark }: { className?: string; dark?: boolean }) {
   return (
-    <div role="status" aria-label={t('common.loading')}>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: count }, (_, i) => (
-          <Card key={i} className="p-4">
-            <Skeleton className="h-[100px] rounded-[16px]" />
-            <Skeleton className="mt-3 h-3 w-1/2" />
-            <Skeleton className="mt-2 h-2.5 w-1/3" />
-            <Skeleton className="mt-2 h-2 w-1/4" />
-          </Card>
-        ))}
-      </div>
-      <p className="mt-5 text-center text-[12px] text-muted">{t('common.loading')}</p>
-    </div>
+    <span
+      aria-hidden
+      className={cx(
+        'block animate-shimmer rounded-[8px] bg-[length:200%_100%]',
+        dark ? 'bg-[linear-gradient(90deg,#2b2923_25%,#403b30_50%,#2b2923_75%)]' : 'bg-[linear-gradient(90deg,#ececec_25%,#f6f6f6_50%,#ececec_75%)]',
+        className,
+      )}
+    />
   )
 }
 

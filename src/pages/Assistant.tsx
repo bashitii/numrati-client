@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Markdown } from '../components/Markdown'
-import { BackButton, ConfirmDialog, cx } from '../components/ui'
+import { BackButton, ConfirmDialog, cx, Skeleton } from '../components/ui'
 import type { AssistantMessage, SavedChat } from '../services/assistant'
 import { askAssistant, deleteSavedChat, getChatHistory, getSavedChat } from '../services/assistant'
 import { useAuth } from '../store/auth'
@@ -210,7 +210,7 @@ export function Assistant() {
         {user && chatsState === 'loading' && (
           <div className="space-y-2 px-1 pt-1">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-10 animate-pulse rounded-[12px] bg-offwhite" />
+              <Skeleton key={i} className="h-10 !rounded-[12px]" />
             ))}
           </div>
         )}

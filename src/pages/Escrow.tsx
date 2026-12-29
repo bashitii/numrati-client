@@ -7,8 +7,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { adminButton, adminInput, AdminPage, InfoRows, PickButton, Pill } from '../components/AdminLayout'
+import { CheckoutLoading, OrderLoading, PaymentsLoading, ReviewLoading } from '../components/Loading'
 import { Plate as PlateArt } from '../components/Plate'
-import { Badge, Button, Card, Chip, Container, cx, FileDrop, PageHeader, Price, SkeletonCards } from '../components/ui'
+import { Badge, Button, Card, Chip, Container, cx, FileDrop, PageHeader, Price, Skeleton } from '../components/ui'
 import { errorText, formatNumber, useAsync } from '../lib/hooks'
 import { plateLink } from '../lib/plate'
 import { admin, getMyPayments, getPayment, getPlate, payWithEscrow, uploadTransferDocument } from '../services/api'
@@ -61,12 +62,7 @@ export function BuySafely() {
 
   if (!user) return <Navigate to="/login" state={{ from: `/plates/${id}/buy` }} replace />
   if (error) return <ErrorState onRetry={retry} />
-  if (loading || !data)
-    return (
-      <Container narrow className="pt-8">
-        <SkeletonCards count={2} />
-      </Container>
-    )
+  if (loading || !data) return <CheckoutLoading title={t('escrow.checkoutTitle')} />
 
   const { plate, seller } = data
   const fee = Math.round((plate.price * FEE_PERCENT) / 100)
@@ -193,12 +189,7 @@ export function EscrowOrder() {
   const [uploadError, setUploadError] = useState<string>()
 
   if (error) return <ErrorState onRetry={retry} />
-  if (loading || !payment)
-    return (
-      <Container narrow className="pt-8">
-        <SkeletonCards count={2} />
-      </Container>
-    )
+  if (loading || !payment) return <OrderLoading />
 
   const isSeller = payment.sellerId === user?.id
   const other = isSeller ? payment.buyerName : payment.sellerName
@@ -328,7 +319,7 @@ export function MyPayments() {
         {error ? (
           <ErrorState onRetry={retry} />
         ) : loading ? (
-          <SkeletonCards count={2} />
+          <PaymentsLoading />
         ) : !data?.length ? (
           <Card className="p-10 text-center text-[14px] text-muted">{t('escrow.empty')}</Card>
         ) : (
@@ -421,7 +412,7 @@ export function AdminEscrow() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <Card key={s.label} className="px-5 py-[18px]">
-            <p dir="ltr" className="text-[22px] font-extrabold lg:text-[26px] rtl:text-right">{s.value}</p>
+            {data ? <p dir="ltr" className="text-[22px] font-extrabold lg:text-[26px] rtl:text-right">{s.value}</p> : <Skeleton className="my-1 h-[25px] w-1/2 lg:h-[31px]" />}
             <p className="text-[13px] text-[#5f5f5f]">{s.label}</p>
           </Card>
         ))}
@@ -443,7 +434,7 @@ export function AdminEscrow() {
       </div>
 
       {loading ? (
-        <SkeletonCards count={2} />
+        <ReviewLoading page="payments" />
       ) : !selected ? (
         <Card className="p-12 text-center text-[16px] font-bold">{t('escrowAdmin.empty')}</Card>
       ) : (

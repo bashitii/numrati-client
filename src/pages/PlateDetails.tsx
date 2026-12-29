@@ -2,9 +2,10 @@ import { ArrowLeft, CalendarClock, CircleCheckBig, Home, Landmark, Loader2, Lock
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams, Navigate } from 'react-router-dom'
+import { PlateDetailsLoading } from '../components/Loading'
 import { HeartButton } from '../components/PlateCards'
 import { Plate as PlateArt } from '../components/Plate'
-import { Avatar, Button, Card, Container, Price, SkeletonCards } from '../components/ui'
+import { Avatar, Button, Card, Container, Price } from '../components/ui'
 import { errorText, formatNumber, useAsync } from '../lib/hooks'
 import { plateLink } from '../lib/plate'
 import { getPlate, getPlateReservation, requestPurchase, startConversation } from '../services/api'
@@ -40,16 +41,10 @@ function DvldBuyBox({ plate }: { plate: Plate }) {
   )
 }
 
-const PlateSkeleton = () => (
-  <Container className="pt-8">
-    <SkeletonCards count={2} />
-  </Container>
-)
-
 /** Waits until we know who is signed in, so the plate is fetched once (with "saved" / "your listing" info) */
 export function PlateDetails() {
   const { loading } = useAuth()
-  return loading ? <PlateSkeleton /> : <PlateDetailsContent />
+  return loading ? <PlateDetailsLoading /> : <PlateDetailsContent />
 }
 
 function PlateDetailsContent() {
@@ -69,7 +64,7 @@ function PlateDetailsContent() {
   }, [data])
 
   if (error) return <ErrorState onRetry={retry} />
-  if (loading) return <PlateSkeleton />
+  if (loading) return <PlateDetailsLoading />
   if (!data)
     return (
       <div className="px-5 py-24 text-center">

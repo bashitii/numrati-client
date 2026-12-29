@@ -4,7 +4,8 @@ import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { FeaturedCard, GridCard, RecentRow } from '../components/PlateCards'
-import { BackButton, Button, Container, cx, LanguageToggle, SectionHead, SkeletonCards } from '../components/ui'
+import { FeaturedLoading, PlateGridLoading, RecentLoading } from '../components/Loading'
+import { BackButton, Button, Container, cx, LanguageToggle, SectionHead, Skeleton } from '../components/ui'
 import { errorText, useAsync } from '../lib/hooks'
 import { formatPlateCode, PLATE_CODE_PATTERN } from '../lib/plate'
 import { estimatePrice, getPlates, searchPlates } from '../services/api'
@@ -120,7 +121,20 @@ export function Home() {
         {error ? (
           <ErrorState onRetry={retry} />
         ) : loading && !data ? (
-          <SkeletonCards />
+          <>
+            <section>
+              <SectionHead title={t('home.featured')} />
+              <FeaturedLoading />
+            </section>
+            <section>
+              <SectionHead title={t('home.trending')} />
+              <PlateGridLoading count={4} page="home" className="lg:grid-cols-4 lg:gap-5" />
+            </section>
+            <section>
+              <SectionHead title={t('home.recent')} />
+              <RecentLoading />
+            </section>
+          </>
         ) : (
           <>
             {featured && (
@@ -284,7 +298,7 @@ export function Search() {
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <h1 className="text-[20px] font-extrabold lg:text-[24px]">{t('search.results', { count: data?.total ?? 0 })}</h1>
+              {loading ? <Skeleton className="h-[30px] w-[150px] lg:h-9" /> : <h1 className="text-[20px] font-extrabold lg:text-[24px]">{t('search.results', { count: data?.total ?? 0 })}</h1>}
               <button
                 onClick={() => setSort(sorts[(sorts.indexOf(sort) + 1) % sorts.length])}
                 className="press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-white px-4 text-[13px] font-semibold hover:border-gold lg:order-3"
@@ -311,7 +325,7 @@ export function Search() {
               {error ? (
                 <ErrorState onRetry={retry} />
               ) : loading ? (
-                <SkeletonCards />
+                <PlateGridLoading count={8} page="search" className="md:grid-cols-3 lg:grid-cols-4 lg:gap-[18px]" />
               ) : (
                 <>
                   <div key={searchKey} className="stagger grid grid-cols-2 gap-3.5 md:grid-cols-3 lg:grid-cols-4 lg:gap-[18px]">
