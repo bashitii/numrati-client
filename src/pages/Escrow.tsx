@@ -17,7 +17,8 @@ import type { EscrowPayment, EscrowStatus } from '../types'
 import { FormError } from './Auth'
 import { ErrorState } from './ErrorPage'
 
-const FEE_PERCENT = 2
+// The buyer pays this fee on top of the price (same number as in the server)
+const FEE_PERCENT = 0.5
 
 const statusTone: Record<EscrowStatus, 'yellow' | 'blue' | 'green' | 'red'> = {
   held: 'yellow',
@@ -68,6 +69,8 @@ export function BuySafely() {
     )
 
   const { plate, seller } = data
+  const fee = Math.round((plate.price * FEE_PERCENT) / 100)
+  const total = plate.price + fee
   const pay = async () => {
     if (!agree) return setPayError(t('escrow.mustAgree'))
     setBusy(true)
@@ -81,7 +84,7 @@ export function BuySafely() {
     }
   }
 
-  const steps = [t('escrow.step1', { price: formatNumber(plate.price) }), t('escrow.step2'), t('escrow.step3')]
+  const steps = [t('escrow.step1', { price: formatNumber(total) }), t('escrow.step2'), t('escrow.step3')]
 
   return (
     <main className="pb-10">
@@ -97,8 +100,8 @@ export function BuySafely() {
           </div>
           <div className="mt-3 border-t border-line pt-2">
             <Row label={t('escrow.agreedPrice')}><Price value={plate.price} /></Row>
-            <Row label={t('escrow.buyerFee')}>{t('escrow.free')}</Row>
-            <Row label={t('escrow.youPay')} strong><Price value={plate.price} className="text-gold" /></Row>
+            <Row label={t('escrow.fee', { percent: FEE_PERCENT })}>+ <Price value={fee} /></Row>
+            <Row label={t('escrow.youPay')} strong><Price value={total} className="text-gold" /></Row>
           </div>
         </Card>
 
@@ -137,7 +140,7 @@ export function BuySafely() {
         <FormError message={payError} />
         <Button onClick={pay} disabled={busy}>
           {busy ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Lock size={18} aria-hidden />}
-          {busy ? t('common.loading') : t('escrow.payButton', { price: formatNumber(plate.price) })}
+          {busy ? t('common.loading') : t('escrow.payButton', { price: formatNumber(total) })}
         </Button>
       </Container>
     </main>
@@ -214,6 +217,8 @@ export function EscrowOrder() {
     }
   }
 
+  // The buyer sees everything he paid (with the fee), the seller sees the price he gets
+  const shownAmount = payment.status !== 'refunded' && (isSeller || payment.status === 'released') ? payment.sellerAmount : payment.amount
   const done = payment.status === 'released' || payment.status === 'refunded'
 
   return (
@@ -227,7 +232,7 @@ export function EscrowOrder() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[12px] text-muted">{t(`escrow.amountLabel.${payment.status}`)}</p>
-            <Price value={isSeller && payment.status !== 'refunded' ? payment.sellerAmount : payment.amount} className="text-[24px] font-extrabold" />
+            <Price value={shownAmount} className="text-[24px] font-extrabold" />
           </div>
           {payment.status === 'held' && (
             <div className="text-end">
@@ -256,9 +261,17 @@ export function EscrowOrder() {
 
         {isSeller && payment.status !== 'refunded' && (
           <Card className="p-5">
-            <Row label={t('escrow.salePrice')}><Price value={payment.amount} /></Row>
-            <Row label={t('escrow.fee', { percent: FEE_PERCENT })}>− <Price value={payment.fee} /></Row>
+            <Row label={t('escrow.salePrice')}><Price value={payment.sellerAmount} /></Row>
+            <Row label={t('escrow.sellerFee')}>{t('escrow.free')}</Row>
             <Row label={t('escrow.youReceive')} strong><Price value={payment.sellerAmount} className="text-success" /></Row>
+          </Card>
+        )}
+
+        {!isSeller && payment.status !== 'refunded' && (
+          <Card className="p-5">
+            <Row label={t('escrow.agreedPrice')}><Price value={payment.sellerAmount} /></Row>
+            <Row label={t('escrow.fee', { percent: FEE_PERCENT })}>+ <Price value={payment.fee} /></Row>
+            <Row label={t('escrow.youPaid')} strong><Price value={payment.amount} className="text-gold" /></Row>
           </Card>
         )}
 
@@ -326,7 +339,7 @@ export function MyPayments() {
                   <PlateArt code={p.plateCode} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <Price value={p.amount} className="text-[15px] font-bold" />
+                  <Price value={as === 'buyer' ? p.amount : p.sellerAmount} className="text-[15px] font-bold" />
                   <p className="truncate text-[12px] text-muted">{as === 'buyer' ? p.sellerName : p.buyerName} · {shortDate(p.paidAt)}</p>
                 </div>
                 <EscrowBadge status={p.status} />
@@ -463,6 +476,7 @@ export function AdminEscrow() {
                 rows={[
                   { label: t('escrow.buyer'), value: selected.buyerName },
                   { label: t('escrow.seller'), value: selected.sellerName },
+                  { label: t('escrowAdmin.buyerPaid'), value: <Price value={selected.amount} /> },
                   { label: t('escrowAdmin.releaseAmount'), value: <Price value={selected.sellerAmount} /> },
                   { label: t('escrow.fee', { percent: FEE_PERCENT }), value: <Price value={selected.fee} /> },
                   ...(open ? [{ label: t('escrow.deadline'), value: shortDate(selected.deadlineAt) }] : []),
