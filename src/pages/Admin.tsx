@@ -12,7 +12,7 @@ import { Avatar, Button, Card, ConfirmDialog, cx, Field, LanguageToggle, Price }
 import { errorText, formatNumber, useAsync, useTimeAgo } from '../lib/hooks'
 import { admin } from '../services/api'
 import { useAuth } from '../store/auth'
-import type { AdminActivity, DvldPlate, Report, ReportStatus } from '../types'
+import type { AdminActivity, AdminListing, DvldPlate, Report, ReportStatus } from '../types'
 import { FormError } from './Auth'
 import { ErrorState } from './ErrorPage'
 
@@ -254,6 +254,14 @@ export function AdminUsers() {
   )
 }
 
+// The server marks prices that are far below the expected price (may be a fake ad).
+// If there is no expected price, we use the comparison with similar plates.
+function isRiskyPrice(p: AdminListing) {
+  const flags = p.riskFlags ?? []
+  if (flags.includes('price_far_below_model') || flags.includes('price_below_estimate')) return true
+  return !p.estimatedValue && flags.includes('price_far_below_market')
+}
+
 export function AdminListings() {
   const { t } = useTranslation()
   const { data, error, loading, retry } = useAsync(admin.listings, [])
@@ -299,6 +307,7 @@ export function AdminListings() {
     { label: t('admin.identity'), value: <Pill tone={plate.sellerVerified ? 'green' : 'yellow'}>{t(plate.sellerVerified ? 'details.verified' : 'details.unverified')}</Pill> },
     { label: t('details.price'), value: <Price value={plate.price} /> },
     ...(plate.estimatedValue ? [{ label: t('admin.expectedPrice'), value: <Price value={plate.estimatedValue} /> }] : []),
+    ...(isRiskyPrice(plate) ? [{ label: t('admin.priceCheck'), value: <Pill tone="red">{t('admin.riskyPrice')}</Pill> }] : []),
     { label: t('details.category'), value: t(`category.${plate.category}`) },
     { label: t('details.governorate'), value: t(`governorate.${plate.governorate}`) },
     { label: t('listing.ownerName'), value: plate.ownerName },
@@ -350,6 +359,7 @@ export function AdminListings() {
                 <Price value={p.price} className="text-[15px] font-extrabold" />
                 <span className="truncate text-[13px] text-[#5f5f5f]">{p.sellerName}</span>
               </span>
+              {isRiskyPrice(p) && <Pill tone="red">{t('admin.riskyPrice')}</Pill>}
             </PickButton>
           ))}
         </Card>

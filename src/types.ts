@@ -218,6 +218,7 @@ export interface AdminListing {
   sellerVerified: boolean
   ownerName: string
   ownerNationalId: string
+  riskFlags: string[] | null
   openReports: number
   ownershipDocUrl: string | null
 }

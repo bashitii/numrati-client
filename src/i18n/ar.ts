@@ -339,6 +339,8 @@ export const ar: typeof en = {
     approveListings: 'مراجعة الإعلانات',
     identity: 'هوية البائع',
     expectedPrice: 'السعر المتوقع',
+    priceCheck: 'فحص السعر',
+    riskyPrice: 'سعر مشبوه: منخفض جدًا',
     owner: 'وثيقة الملكية',
     publish: 'قبول النشر',
     rejectListing: 'رفض الإعلان',

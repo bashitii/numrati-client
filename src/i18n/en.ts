@@ -337,6 +337,8 @@ export const en = {
     approveListings: 'Review listings',
     identity: 'Seller ID',
     expectedPrice: 'Expected price',
+    priceCheck: 'Price check',
+    riskyPrice: 'Risky price: too low',
     owner: 'Ownership document',
     publish: 'Approve listing',
     rejectListing: 'Reject listing',
