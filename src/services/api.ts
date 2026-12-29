@@ -133,6 +133,9 @@ export const markConversationRead = (conversationId: string) => http.post(`/conv
 // ---------------------------------------------------------------------------
 // ID verification and reports
 // ---------------------------------------------------------------------------
+/** My latest ID request, with the admin's reason if it was rejected */
+export const getMyVerification = () => http.get<{ latest: { adminNote: string | null } | null }>('/verification')
+
 export function submitVerification(files: { idFront: File; idBack: File; selfie: File }) {
   const form = new FormData()
   for (const [key, file] of Object.entries(files)) form.append(key, file)

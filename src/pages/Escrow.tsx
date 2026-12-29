@@ -243,7 +243,7 @@ export function EscrowOrder() {
           {payment.status === 'refunded' ? (
             <p className="rounded-[12px] bg-danger/8 p-3 text-[13px] leading-relaxed text-danger">
               {t(isSeller ? 'escrow.refundedSeller' : 'escrow.refundedBuyer')}
-              {payment.adminNote && <span className="mt-1 block text-[12px] text-muted">{payment.adminNote}</span>}
+              {payment.adminNote && <span className="mt-1 block font-bold break-words">{t('more.reason', { reason: payment.adminNote })}</span>}
             </p>
           ) : (
             <Timeline payment={payment} />
@@ -382,6 +382,7 @@ export function AdminEscrow() {
   const decide = async (decision: 'release' | 'refund') => {
     if (!selected) return
     if (decision === 'release' && checks.includes(false)) return setActionError(t('escrowAdmin.checkAll'))
+    if (decision === 'refund' && !note.trim()) return setActionError(t('admin.reasonNeeded'))
     setBusy(true)
     setActionError(undefined)
     try {

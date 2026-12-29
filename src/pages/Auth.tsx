@@ -7,8 +7,8 @@ import { LogoMark } from '../components/Logo'
 import { Plate } from '../components/Plate'
 import { PhotoCapture } from '../components/CameraCapture'
 import { BackButton, Button, cx, Field, LanguageToggle } from '../components/ui'
-import { errorText } from '../lib/hooks'
-import { forgotPassword, resendCode, submitVerification } from '../services/api'
+import { errorText, useAsync } from '../lib/hooks'
+import { forgotPassword, getMyVerification, resendCode, submitVerification } from '../services/api'
 import { useAuth } from '../store/auth'
 
 const ONBOARDED = 'numrati.onboarded'
@@ -443,6 +443,8 @@ export function VerifyId() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const status = user?.verificationStatus
+  const { data: verification } = useAsync(getMyVerification, [])
+  const rejectReason = verification?.latest?.adminNote
   const pick = (key: keyof IdFiles) => (file: File | null) => setFiles((prev) => ({ ...prev, [key]: file }))
   const ready = Boolean(files.idFront && files.idBack && files.selfie)
   // Until the photos are sent this step can't be skipped: no back arrow, no skip, only "Log out"
@@ -502,7 +504,12 @@ export function VerifyId() {
           </div>
         ) : (
           <>
-            {status === 'rejected' && <p className="mt-3 rounded-[12px] bg-danger/8 px-3 py-2.5 text-[12px] text-danger">{t('more.verifyRejected')}</p>}
+            {status === 'rejected' && (
+              <p className="mt-3 rounded-[12px] bg-danger/8 px-3 py-2.5 text-[13px] break-words text-danger">
+                {t('more.verifyRejected')}
+                {rejectReason && <span className="mt-1 block font-bold">{t('more.reason', { reason: rejectReason })}</span>}
+              </p>
+            )}
             <div className="mt-4 space-y-4">
               <PhotoCapture icon={IdCard} title={t('auth.idFront')} name="id-front" facing="environment" onFile={pick('idFront')} />
               <PhotoCapture icon={CreditCard} title={t('auth.idBack')} name="id-back" facing="environment" onFile={pick('idBack')} />

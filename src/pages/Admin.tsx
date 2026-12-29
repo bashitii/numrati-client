@@ -186,10 +186,11 @@ export function AdminUsers() {
   }
 
   const decide = async (approve: boolean) => {
+    if (!approve && !note.trim()) return setActionError(t('admin.reasonNeeded'))
     setBusy(true)
     setActionError(undefined)
     try {
-      await admin.reviewVerification(current.id, approve, note)
+      await admin.reviewVerification(current.id, approve, note.trim())
       setDone([...done, current.id])
       setNote('')
     } catch (err) {
@@ -286,10 +287,11 @@ export function AdminListings() {
   }
 
   const decide = async (action: 'approve' | 'reject' | 'suspend') => {
+    if (action !== 'approve' && !reason.trim()) return setActionError(t('admin.reasonNeeded'))
     setBusy(true)
     setActionError(undefined)
     try {
-      await admin.reviewListing(plate.id, action, reason)
+      await admin.reviewListing(plate.id, action, reason.trim())
       setDone([...done, plate.id])
       setReason('')
     } catch (err) {

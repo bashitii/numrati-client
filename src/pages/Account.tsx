@@ -172,11 +172,14 @@ export function Notifications() {
   const [allRead, setAllRead] = useState(false)
 
   const text = (n: NotificationItem, part: 'title' | 'body') => {
-    const values: Record<string, unknown> = { ...n.data, reason: n.data.reason ?? '—' }
+    // The admin's reason for a rejection (ID notifications save it as "note")
+    const reason = n.data.reason ?? n.data.note
+    const values: Record<string, unknown> = { ...n.data, reason: reason ?? '—' }
     for (const key of ['offered_price', 'old_price', 'new_price', 'amount']) if (typeof n.data[key] === 'number') values[key] = formatNumber(n.data[key] as number)
     if (n.data.status) values.status = t(`requestStatus.${n.data.status}`)
     // Escrow notifications have one text per status (held, under_review, released, refunded)
-    if (n.type === 'escrow_update') return t(`notif.escrow_update.${n.data.status}.${part}`, values)
+    if (n.type === 'escrow_update') return t(`notif.escrow_update.${n.data.status}.${n.data.status === 'refunded' && part === 'body' && reason ? 'bodyReason' : part}`, values)
+    if (n.type === 'verification_rejected' && part === 'body' && reason) return t('notif.verification_rejected.bodyReason', values)
     return t(`notif.${n.type}.${part}`, values)
   }
 
